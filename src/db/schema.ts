@@ -1,0 +1,157 @@
+import { sql } from 'drizzle-orm';
+import {
+  type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, serial, text,
+  timestamp, uniqueIndex, uuid,
+} from 'drizzle-orm/pg-core';
+import type { Graph, NodeConfig } from '../shared/graph.js';
+import type { RunSummary } from '../shared/run.js';
+import type { ScenarioConfig } from '../shared/scenario.js';
+
+const id = () => uuid('id').primaryKey().defaultRandom();
+const time = (name: string) => timestamp(name, { withTimezone: true });
+const createdAt = () => time('created_at').notNull().defaultNow();
+const updatedAt = () => time('updated_at').notNull().defaultNow();
+
+export const architectureKind = pgEnum('architecture_kind', ['user', 'preset']);
+export const versionSource = pgEnum('version_source', ['manual', 'autosave', 'pre_restore', 'fork']);
+export const verdict = pgEnum('run_verdict', ['healthy', 'degraded', 'failed']);
+export const messageRole = pgEnum('message_role', ['user', 'coach']);
+
+export const users = pgTable('users', {
+  id: id(),
+  email: text('email').notNull().unique(),
+  passwordHash: text('password_hash').notNull(),
+  displayName: text('display_name').notNull(),
+  avatarUrl: text('avatar_url'),
+  deletionRequestedAt: time('deletion_requested_at'),
+  createdAt: createdAt(),
+});
+
+export const sessions = pgTable('sessions', {
+  id: id(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  tokenHash: text('token_hash').notNull().unique(),
+  expiresAt: time('expires_at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('sessions_user_idx').on(t.userId)]);
+
+export const folders = pgTable('folders', {
+  id: id(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  parentId: uuid('parent_id').references((): AnyPgColumn => folders.id, { onDelete: 'set null' }),
+  name: text('name').notNull(),
+  colorKey: text('color_key'),
+  sortOrder: integer('sort_order').notNull().default(0),
+  deletedAt: time('deleted_at'),
+  /** Items trashed by one action share a batch, so they are restored together. */
+  trashBatch: uuid('trash_batch'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('folders_owner_idx').on(t.ownerId)]);
+
+export const architectures = pgTable('architectures', {
+  id: id(),
+  ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }),
+  folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  kind: architectureKind('kind').notNull().default('user'),
+  companySlug: text('company_slug'),
+  /** Plain-language "Learn" notes for presets. */
+  learnNotes: jsonb('learn_notes').$type<string[]>(),
+  graph: jsonb('graph').$type<Graph>().notNull(),
+  isPublic: boolean('is_public').notNull().default(false),
+  forkOf: uuid('fork_of').references((): AnyPgColumn => architectures.id, { onDelete: 'set null' }),
+  /** Hash of the original graph at fork time, to tell the user the original changed. */
+  forkSourceHash: text('fork_source_hash'),
+  importHash: text('import_hash'),
+  revision: integer('revision').notNull().default(1),
+  isStarred: boolean('is_starred').notNull().default(false),
+  lastOpenedAt: time('last_opened_at'),
+  deletedAt: time('deleted_at'),
+  trashBatch: uuid('trash_batch'),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [
+  index('architectures_owner_idx').on(t.ownerId),
+  index('architectures_slug_idx').on(t.companySlug),
+  index('architectures_public_idx').on(t.isPublic),
+  index('architectures_folder_idx').on(t.folderId),
+  uniqueIndex('architectures_preset_slug_uq').on(t.companySlug).where(sql`${t.kind} = 'preset'`),
+  uniqueIndex('architectures_import_uq').on(t.ownerId, t.importHash).where(sql`${t.importHash} is not null`),
+]);
+
+export const scenarios = pgTable('scenarios', {
+  id: id(),
+  architectureId: uuid('architecture_id').references(() => architectures.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  description: text('description').notNull().default(''),
+  question: text('question').notNull().default(''),
+  config: jsonb('config').$type<ScenarioConfig>().notNull(),
+  isPreset: boolean('is_preset').notNull().default(false),
+  sortOrder: integer('sort_order').notNull().default(0),
+  createdAt: createdAt(),
+}, (t) => [index('scenarios_architecture_idx').on(t.architectureId)]);
+
+export const nodeTypes = pgTable('node_types', {
+  id: text('id').primaryKey(),
+  name: text('name').notNull(),
+  category: text('category').notNull(),
+  iconKey: text('icon_key').notNull(),
+  defaultConfig: jsonb('default_config').$type<NodeConfig>().notNull(),
+  sortOrder: integer('sort_order').notNull().default(0),
+});
+
+export const shareLinks = pgTable('share_links', {
+  id: id(),
+  architectureId: uuid('architecture_id').notNull().unique().references(() => architectures.id, { onDelete: 'cascade' }),
+  slug: text('slug').notNull().unique(),
+  createdAt: createdAt(),
+});
+
+export const architectureVersions = pgTable('architecture_versions', {
+  id: id(),
+  architectureId: uuid('architecture_id').notNull().references(() => architectures.id, { onDelete: 'cascade' }),
+  versionNumber: integer('version_number').notNull(),
+  graph: jsonb('graph').$type<Graph>().notNull(),
+  graphHash: text('graph_hash').notNull(),
+  label: text('label'),
+  source: versionSource('source').notNull(),
+  createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex('versions_number_uq').on(t.architectureId, t.versionNumber)]);
+
+export const simulationRuns = pgTable('simulation_runs', {
+  id: id(),
+  architectureId: uuid('architecture_id').notNull().references(() => architectures.id, { onDelete: 'cascade' }),
+  versionId: uuid('version_id').notNull().references(() => architectureVersions.id, { onDelete: 'cascade' }),
+  scenarioId: uuid('scenario_id').references(() => scenarios.id, { onDelete: 'set null' }),
+  scenarioConfig: jsonb('scenario_config').$type<ScenarioConfig>().notNull(),
+  summary: jsonb('summary').$type<RunSummary>().notNull(),
+  verdict: verdict('verdict').notNull(),
+  durationSeconds: integer('duration_seconds').notNull(),
+  isPinned: boolean('is_pinned').notNull().default(false),
+  seq: serial('seq').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('runs_architecture_idx').on(t.architectureId)]);
+
+export const coachThreads = pgTable('coach_threads', {
+  id: id(),
+  architectureId: uuid('architecture_id').notNull().references(() => architectures.id, { onDelete: 'cascade' }),
+  runId: uuid('run_id').references(() => simulationRuns.id, { onDelete: 'set null' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  title: text('title').notNull(),
+  /** The compact run summary, re-sent with follow-up questions. */
+  context: jsonb('context').$type<Record<string, unknown>>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('threads_architecture_idx').on(t.architectureId)]);
+
+export const coachMessages = pgTable('coach_messages', {
+  id: id(),
+  threadId: uuid('thread_id').notNull().references(() => coachThreads.id, { onDelete: 'cascade' }),
+  role: messageRole('role').notNull(),
+  content: text('content').notNull(),
+  summaryHash: text('summary_hash'),
+  seq: serial('seq').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('messages_thread_idx').on(t.threadId), index('messages_hash_idx').on(t.summaryHash)]);
