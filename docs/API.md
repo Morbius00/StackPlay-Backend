@@ -203,4 +203,4 @@ The app calls the AI only when the user asks. `useAi: false` opens a conversatio
 | --- | --- | --- | --- |
 | `POST /contact` | - | `{email,message,extra?}` | 204 |
 
-Mails the message to `CONTACT_TO` through the SMTP account, with `Reply-To` set to the visitor. `message` is 5 to 2000 characters, plain text. `extra` is a hidden field: if it is filled the call returns 204 and nothing is sent. Limits: 5 in 10 minutes per address, 50 a day in total. `501 contact_unavailable` until SMTP is configured, `500 mail_failed` if the mail server refuses.
+Mails the message to `CONTACT_TO` through Resend's HTTPS API (if `RESEND_API_KEY` is set) or the SMTP account, with `Reply-To` set to the visitor. `message` is 5 to 2000 characters, plain text. `extra` is a hidden field: if it is filled the call returns 204 and nothing is sent. Limits: 5 in 10 minutes per address, 50 a day in total. `501 contact_unavailable` until SMTP is configured, `500 mail_failed` if the mail server refuses.

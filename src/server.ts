@@ -53,12 +53,15 @@ const server = app.listen(env.PORT, (error) => {
   logger.info(`Stackplay API on http://localhost:${env.PORT}`);
   logger.info(env.DATABASE_URL ? 'Database: PostgreSQL' : 'Database: embedded (./.data/pglite)');
   logger.info(env.AI_API_KEY ? `AI coach: ${env.AI_PROVIDER}` : 'AI coach: off (rule-based answers only)');
-  if (!ctx.mailer) logger.info('Contact form: off (set SMTP_HOST, SMTP_USER, SMTP_PASS and CONTACT_TO)');
+  const mailer = ctx.mailer;
+  if (!mailer) logger.info('Contact form: off (set CONTACT_TO with RESEND_API_KEY, or with the SMTP settings)');
+  else if (!mailer.verify) logger.info(`Contact form: on, through ${mailer.via}`);
   else
-    ctx.mailer.verify().then(
-      () => logger.info('Contact form: on, the mail server accepted the sign-in'),
+    mailer.verify().then(
+      () => logger.info(`Contact form: on, through ${mailer.via}`),
       (err) => logger.warn(`Contact form: ${explainMailError(err)}`),
     );
+  if (mailer?.verify && process.env.RENDER) logger.warn("Contact form: Render's free plan blocks SMTP. Set RESEND_API_KEY.");
 });
 ctx.rooms!.attach(server);
 server.on('error', (err) => {

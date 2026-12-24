@@ -4,6 +4,7 @@ import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
 import type { Logger } from 'pino';
 import { LIMITS } from './config/limits.js';
+import { RENDER_PROXIES } from './config/proxy.js';
 import type { Context } from './context.js';
 import { AppError } from './lib/errors.js';
 import { requestLog } from './lib/requestLog.js';
@@ -29,7 +30,7 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   ctx.rooms ??= createRooms(ctx);
   const app = express();
   app.disable('x-powered-by');
-  app.set('trust proxy', ctx.env.TRUST_PROXY);
+  app.set('trust proxy', ctx.env.TRUST_PROXY === 'render' ? RENDER_PROXIES : ctx.env.TRUST_PROXY);
 
   if (logger) {
     ctx.log ??= logger;

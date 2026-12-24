@@ -1,0 +1,36 @@
+# Render reads this: New > Blueprint > pick this repository. It asks for the values marked sync: false.
+services:
+  - type: web
+    name: stackplay-api
+    runtime: node
+    plan: free
+    # The closest Render region to the database and Redis in Mumbai. It cannot be changed later.
+    region: singapore
+    # --include=dev: with NODE_ENV=production npm would skip TypeScript and the build would fail.
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: TRUST_PROXY
+        value: render
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: AI_PROVIDER
+        value: gemini
+      - key: COACH_DAILY_LIMIT
+        value: "20"
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: AI_API_KEY
+        sync: false
+      # Your Vercel address, such as https://stackplay.vercel.app
+      - key: CORS_ORIGIN
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: CONTACT_TO
+        sync: false

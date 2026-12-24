@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { loadEnv } from '../src/config/env.js';
 import { createMailer, type Mail, type Mailer } from '../src/modules/contact/mailer.js';
 import { setup } from './helpers.js';
@@ -13,11 +13,11 @@ afterEach(async () => {
 function fakeMailer(fail = false) {
   const sent: Mail[] = [];
   const mailer: Mailer = {
+    via: 'fake',
     async send(mail) {
       if (fail) throw Object.assign(new Error('535 bad credentials'), { code: 'EAUTH', responseCode: 535 });
       sent.push(mail);
     },
-    async verify() {},
   };
   return { sent, mailer };
 }
@@ -87,5 +87,20 @@ describe('contact form', () => {
     const all = { SMTP_HOST: 'smtp.gmail.com', SMTP_USER: 'me@example.com', SMTP_PASS: 'abcd efgh', CONTACT_TO: 'me@example.com' };
     expect(createMailer(loadEnv({ NODE_ENV: 'test', ...all }))).not.toBeNull();
     for (const key of Object.keys(all)) expect(createMailer(loadEnv({ NODE_ENV: 'test', ...all, [key]: '' }))).toBeNull();
+  });
+
+  it('prefers HTTPS when there is a Resend key, and reports a refusal', async () => {
+    const calls: { url: string; body: any }[] = [];
+    let status = 200;
+    vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+      calls.push({ url, body: JSON.parse(String(init.body)) });
+      return new Response(JSON.stringify({ message: 'nope' }), { status });
+    });
+    const mailer = createMailer(loadEnv({ NODE_ENV: 'test', RESEND_API_KEY: 're_test', CONTACT_TO: 'me@example.com' }))!;
+    await mailer.send({ replyTo: hello.email, subject: 's', text: 't' });
+    expect(calls[0]).toMatchObject({ url: 'https://api.resend.com/emails', body: { to: ['me@example.com'], reply_to: hello.email } });
+    status = 403;
+    await expect(mailer.send({ replyTo: hello.email, subject: 's', text: 't' })).rejects.toMatchObject({ responseCode: 403 });
+    vi.unstubAllGlobals();
   });
 });
