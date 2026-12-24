@@ -35,5 +35,7 @@ Where the code differs from the planning documents. Update the planning document
 ## Things to know
 
 - A version used by a saved run is never pruned, so a design can hold more than 50 versions.
-- Making a design public lets anyone with its link or id read and export it.
+- Making a design public lets any signed-in person with its link or id read and export it. With "can edit", any signed-in person with the link can change it.
+- Live editing rooms are held in memory. Run one API instance; with several, people on different instances would not see each other live.
+- Invitations are only for existing accounts, because email addresses are not verified.
 - The retry storm scenario asks the learner to switch retries on first, because a scenario cannot change node settings.

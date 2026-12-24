@@ -1,33 +1,69 @@
 import 'dotenv/config';
 import { pino } from 'pino';
+import { ZodError } from 'zod';
 import { createApp } from './app.js';
 import { loadEnv } from './config/env.js';
+import type { Context } from './context.js';
 import { openDatabase } from './db/client.js';
 import { seed } from './db/seed.js';
 import { runCleanup } from './jobs/cleanup.js';
+import { explainStartup } from './lib/errors.js';
 import { openKv } from './lib/kv.js';
 import { CATALOG_CACHE_KEYS } from './modules/catalog/routes.js';
 import { createProvider } from './modules/coach/provider.js';
+import { createMailer, explainMailError } from './modules/contact/mailer.js';
 
-const env = loadEnv();
 const logger = pino(
-  env.NODE_ENV === 'development' && process.stdout.isTTY ? { transport: { target: 'pino-pretty', options: { ignore: 'pid,hostname,req,res' } } } : {},
+  (process.env.NODE_ENV ?? 'development') === 'development' && process.stdout.isTTY
+    ? { transport: { target: 'pino-pretty', options: { ignore: 'pid,hostname,req,res,reqId,responseTime', translateTime: 'SYS:HH:MM:ss' } } }
+    : {},
 );
 
-const database = await openDatabase(env.DATABASE_URL);
-await database.migrate();
-await seed(database.db);
-const kv = await openKv(env.REDIS_URL, (m) => logger.warn(m));
-for (const key of CATALOG_CACHE_KEYS) await kv.del(key);
+/** A setting or service that is wrong at startup ends the process with one clear line. */
+async function start() {
+  const env = loadEnv();
+  const database = await openDatabase(env.DATABASE_URL);
+  await database.migrate();
+  await seed(database.db);
+  const kv = await openKv(env.REDIS_URL, (m) => logger.warn(m));
+  for (const key of CATALOG_CACHE_KEYS) await kv.del(key);
+  return { env, database, kv };
+}
 
-const app = createApp({ env, db: database.db, kv, ai: createProvider(env) }, logger);
-const server = app.listen(env.PORT, () => {
+const { env, database, kv } = await start().catch((err) => {
+  const reason =
+    err instanceof ZodError ? `Check .env: ${err.issues.map((i) => `${i.path.join('.')} ${i.message}`).join('; ')}` : explainStartup(err);
+  console.error(`\nStackplay could not start.\n${reason}\n`);
+  if (process.env.DEBUG) console.error(err);
+  process.exit(1);
+});
+
+// A stray rejected promise is logged, not fatal. A thrown error leaves the process unsafe, so it restarts.
+process.on('unhandledRejection', (err) => logger.error({ err }, 'unhandled rejection'));
+process.on('uncaughtException', (err) => {
+  logger.fatal({ err }, 'uncaught exception');
+  process.exit(1);
+});
+
+const ctx: Context = { env, db: database.db, kv, ai: createProvider(env), mailer: createMailer(env), log: logger };
+const app = createApp(ctx, logger);
+const server = app.listen(env.PORT, (error) => {
+  // The error handler below reports why it could not listen.
+  if (error) return;
   logger.info(`Stackplay API on http://localhost:${env.PORT}`);
   logger.info(env.DATABASE_URL ? 'Database: PostgreSQL' : 'Database: embedded (./.data/pglite)');
   logger.info(env.AI_API_KEY ? `AI coach: ${env.AI_PROVIDER}` : 'AI coach: off (rule-based answers only)');
+  if (!ctx.mailer) logger.info('Contact form: off (set SMTP_HOST, SMTP_USER, SMTP_PASS and CONTACT_TO)');
+  else
+    ctx.mailer.verify().then(
+      () => logger.info('Contact form: on, the mail server accepted the sign-in'),
+      (err) => logger.warn(`Contact form: ${explainMailError(err)}`),
+    );
 });
+ctx.rooms!.attach(server);
 server.on('error', (err) => {
-  logger.error({ err }, 'could not start the server');
+  const taken = (err as NodeJS.ErrnoException).code === 'EADDRINUSE';
+  logger.error(taken ? `Port ${env.PORT} is already in use. Stop the other copy of the server, or set PORT in .env.` : { err }, taken ? undefined : 'could not start the server');
   process.exit(1);
 });
 
@@ -37,10 +73,12 @@ const timer = setInterval(clean, 6 * 60 * 60 * 1000);
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-  process.on(signal, () => {
+  process.on(signal, async () => {
     if (stopping) return;
     stopping = true;
     clearInterval(timer);
+    // Open sockets would keep the server from closing, and unsaved edits are written first.
+    await ctx.rooms!.close();
     server.close(async () => {
       await kv.close();
       await database.close();

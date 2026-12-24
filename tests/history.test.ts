@@ -110,7 +110,9 @@ describe('presets, forks and sharing', () => {
     const u = await t.user('Ravi');
     const a = await make(u);
     const { slug } = (await u.post(`/architectures/${a.id}/share`).expect(201)).body;
-    const shared = await t.guest.get(`/s/${slug}`).expect(200);
+    await t.guest.get(`/s/${slug}`).expect(401);
+    const reader = await t.user();
+    const shared = await reader.get(`/s/${slug}`).expect(200);
     expect(shared.body.architecture.sharedBy).toBe('Ravi');
     expect(JSON.stringify(shared.body)).not.toContain(u.email);
 
@@ -119,11 +121,11 @@ describe('presets, forks and sharing', () => {
     await viewer.post(`/architectures/${a.id}/fork`).send({}).expect(201);
 
     await u.del(`/architectures/${a.id}`).expect(204);
-    await t.guest.get(`/s/${slug}`).expect(404);
+    await reader.get(`/s/${slug}`).expect(404);
     await u.post(`/trash/architecture/${a.id}/restore`).expect(204);
-    await t.guest.get(`/s/${slug}`).expect(200);
+    await reader.get(`/s/${slug}`).expect(200);
     await u.put(`/architectures/${a.id}`).send({ isPublic: false }).expect(200);
-    await t.guest.get(`/s/${slug}`).expect(404);
+    await reader.get(`/s/${slug}`).expect(404);
   });
 });
 

@@ -56,7 +56,17 @@ export async function openKv(redisUrl: string, warn: (message: string) => void):
   if (!redisUrl) return memory;
   const { Redis } = await import('ioredis');
   const redis = new Redis(redisUrl, { maxRetriesPerRequest: 1, enableOfflineQueue: true, connectTimeout: 5000, commandTimeout: 2000 });
-  redis.on('error', (e: Error) => warn(`redis: ${e.message}`));
+  // A lost connection retries many times a second. Say so once a minute, not every time.
+  let warned = 0;
+  redis.on('error', (e: Error) => {
+    if (Date.now() - warned < 60_000) return;
+    warned = Date.now();
+    warn(`Redis is unavailable, using memory until it returns: ${e.message}`);
+  });
+  redis.on('ready', () => {
+    if (warned) warn('Redis is connected again.');
+    warned = 0;
+  });
 
   const safely = async <T>(run: () => Promise<T>, fallback: () => Promise<T>) => {
     try {

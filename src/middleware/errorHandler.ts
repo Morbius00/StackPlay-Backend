@@ -1,10 +1,15 @@
+import { randomUUID } from 'node:crypto';
 import type { ErrorRequestHandler } from 'express';
 import { ZodError } from 'zod';
-import { AppError } from '../lib/errors.js';
+import { AppError, isDatabaseDown } from '../lib/errors.js';
 
-export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
-  const send = (status: number, code: string, message: string, details?: unknown) =>
-    void res.status(status).json({ error: { code, message, details } });
+export const errorHandler: ErrorRequestHandler = (err, req, res, next) => {
+  // Part of the answer has left already, so all that can be done is to cut it off.
+  if (res.headersSent) return next(err);
+  const send = (status: number, code: string, message: string, details?: unknown) => {
+    res.locals.failure = { code, message };
+    res.status(status).json({ error: { code, message, details } });
+  };
 
   if (err instanceof AppError) return send(err.status, err.code, err.message, err.details);
   if (err instanceof ZodError) {
@@ -20,7 +25,13 @@ export const errorHandler: ErrorRequestHandler = (err, req, res, _next) => {
   if (pgCode === '23503') return send(409, 'conflict', 'A linked item changed. Please reload and retry.');
   if (typeof err?.status === 'number' && err.status >= 400 && err.status < 500) return send(err.status, 'bad_request', 'Bad request');
 
-  if (req.log) req.log.error({ err }, 'unhandled error');
-  else console.error(err);
-  return send(500, 'internal_error', 'Something went wrong on the server.');
+  // The reference ties what the person sees to the line in the log.
+  const reference = randomUUID().slice(0, 8);
+  if (req.log) req.log.error({ err, reference }, 'unhandled error');
+  else console.error(reference, err);
+  if (isDatabaseDown(err)) {
+    res.setHeader('Retry-After', '5');
+    return send(503, 'database_unavailable', 'We cannot reach the database right now. Please try again in a moment.', { reference });
+  }
+  return send(500, 'internal_error', `Something went wrong on our side. Please try again. (Reference: ${reference})`, { reference });
 };

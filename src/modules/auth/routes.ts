@@ -4,7 +4,7 @@ import { z } from 'zod';
 import { LIMITS } from '../../config/limits.js';
 import type { Context } from '../../context.js';
 import {
-  architectures, architectureVersions, coachMessages, coachThreads, folders, scenarios, sessions, simulationRuns, users,
+  architectures, architectureVersions, coachMessages, coachThreads, folders, scenarios, sessions, simulationRuns, userAvatars, users,
 } from '../../db/schema.js';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../../lib/crypto.js';
 import { AppError, conflict, unauthorized } from '../../lib/errors.js';
@@ -12,6 +12,8 @@ import { bodyOf } from '../../lib/http.js';
 import { requireUser, userOf } from '../../middleware/auth.js';
 import { consume, rateLimit } from '../../middleware/rateLimit.js';
 import { nameField } from '../../shared/graph.js';
+import { asLists, onboardingBody } from '../../shared/onboarding.js';
+import { avatarBody, readImage } from './avatar.js';
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
 const signupBody = z.object({
@@ -22,13 +24,13 @@ const signupBody = z.object({
 const loginBody = z.object({ email, password: z.string().min(1).max(128) });
 const passwordBody = z.object({ password: z.string().min(1).max(128) });
 
-type UserRow = Pick<typeof users.$inferSelect, 'id' | 'email' | 'displayName' | 'avatarUrl' | 'createdAt' | 'deletionRequestedAt'>;
+type UserRow = Pick<typeof users.$inferSelect, 'id' | 'email' | 'displayName' | 'avatarUrl' | 'createdAt' | 'deletionRequestedAt' | 'onboardedAt'>;
 
 export function userDto(u: UserRow) {
   const deletionScheduledAt = u.deletionRequestedAt
     ? new Date(u.deletionRequestedAt.getTime() + LIMITS.accountDeletionGraceDays * 86_400_000)
     : null;
-  return { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl, createdAt: u.createdAt, deletionScheduledAt };
+  return { id: u.id, email: u.email, displayName: u.displayName, avatarUrl: u.avatarUrl, onboarded: u.onboardedAt !== null, createdAt: u.createdAt, deletionScheduledAt };
 }
 
 export function authRoutes(ctx: Context): Router {
@@ -74,6 +76,44 @@ export function authRoutes(ctx: Context): Router {
     res.json({ user: userDto(userOf(req)) });
   });
 
+  router.patch('/me', requireUser(ctx), async (req, res) => {
+    const { displayName } = bodyOf(req, z.object({ displayName: nameField(60) }));
+    const [updated] = await ctx.db.update(users).set({ displayName }).where(eq(users.id, userOf(req).id)).returning();
+    res.json({ user: userDto(updated!) });
+  });
+
+  router.get('/me/onboarding', requireUser(ctx), async (req, res) => {
+    const [row] = await ctx.db.select({ answers: users.onboarding }).from(users).where(eq(users.id, userOf(req).id));
+    res.json({ answers: asLists(row?.answers ?? null) });
+  });
+
+  /** `answers: null` records that the questions were skipped, so they are not asked again. */
+  router.put('/me/onboarding', requireUser(ctx), async (req, res) => {
+    const { answers } = bodyOf(req, z.object({ answers: onboardingBody.nullable() }));
+    const [updated] = await ctx.db
+      .update(users)
+      .set({ onboarding: answers, onboardedAt: new Date() })
+      .where(eq(users.id, userOf(req).id))
+      .returning();
+    res.json({ user: userDto(updated!) });
+  });
+
+  router.put('/me/avatar', requireUser(ctx), async (req, res) => {
+    const userId = userOf(req).id;
+    const picture = readImage(bodyOf(req, avatarBody).image);
+    await ctx.db.insert(userAvatars).values({ userId, ...picture }).onConflictDoUpdate({ target: userAvatars.userId, set: picture });
+    // The number at the end changes with each upload, so browsers fetch the new one.
+    const [updated] = await ctx.db.update(users).set({ avatarUrl: `/avatars/${userId}?v=${Date.now()}` }).where(eq(users.id, userId)).returning();
+    res.json({ user: userDto(updated!) });
+  });
+
+  router.delete('/me/avatar', requireUser(ctx), async (req, res) => {
+    const userId = userOf(req).id;
+    await ctx.db.delete(userAvatars).where(eq(userAvatars.userId, userId));
+    const [updated] = await ctx.db.update(users).set({ avatarUrl: null }).where(eq(users.id, userId)).returning();
+    res.json({ user: userDto(updated!) });
+  });
+
   router.get('/me/usage', requireUser(ctx), async (req, res) => {
     const userId = userOf(req).id;
     const [files] = await ctx.db.select({ n: count() }).from(architectures).where(eq(architectures.ownerId, userId));
@@ -100,6 +140,7 @@ export function authRoutes(ctx: Context): Router {
     res.json({
       exportedAt: new Date(),
       user: userDto(me),
+      onboarding: (await db.select({ answers: users.onboarding }).from(users).where(eq(users.id, me.id)))[0]?.answers ?? null,
       folders: await db.select().from(folders).where(eq(folders.ownerId, me.id)),
       architectures: files,
       scenarios: none ? [] : await db.select().from(scenarios).where(inArray(scenarios.architectureId, ids)),

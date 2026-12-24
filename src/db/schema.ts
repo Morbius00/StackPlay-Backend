@@ -1,9 +1,10 @@
 import { sql } from 'drizzle-orm';
 import {
-  type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, serial, text,
+  type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text,
   timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Graph, NodeConfig } from '../shared/graph.js';
+import type { OnboardingAnswers } from '../shared/onboarding.js';
 import type { RunSummary } from '../shared/run.js';
 import type { ScenarioConfig } from '../shared/scenario.js';
 
@@ -16,6 +17,7 @@ export const architectureKind = pgEnum('architecture_kind', ['user', 'preset']);
 export const versionSource = pgEnum('version_source', ['manual', 'autosave', 'pre_restore', 'fork']);
 export const verdict = pgEnum('run_verdict', ['healthy', 'degraded', 'failed']);
 export const messageRole = pgEnum('message_role', ['user', 'coach']);
+export const memberRole = pgEnum('member_role', ['viewer', 'editor']);
 
 export const users = pgTable('users', {
   id: id(),
@@ -23,8 +25,18 @@ export const users = pgTable('users', {
   passwordHash: text('password_hash').notNull(),
   displayName: text('display_name').notNull(),
   avatarUrl: text('avatar_url'),
+  /** null with onboardedAt set means the questions were skipped. */
+  onboarding: jsonb('onboarding').$type<OnboardingAnswers>(),
+  onboardedAt: time('onboarded_at'),
   deletionRequestedAt: time('deletion_requested_at'),
   createdAt: createdAt(),
+});
+
+/** Kept apart from users, so the picture is not read on every request. */
+export const userAvatars = pgTable('user_avatars', {
+  userId: uuid('user_id').primaryKey().references(() => users.id, { onDelete: 'cascade' }),
+  mime: text('mime').notNull(),
+  data: text('data').notNull(),
 });
 
 export const sessions = pgTable('sessions', {
@@ -49,10 +61,34 @@ export const folders = pgTable('folders', {
   updatedAt: updatedAt(),
 }, (t) => [index('folders_owner_idx').on(t.ownerId)]);
 
+/**
+ * A place that holds projects, with its own link. Every user has one personal
+ * workspace, which is private. Team workspaces can have members.
+ */
+export const workspaces = pgTable('workspaces', {
+  id: id(),
+  ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  name: text('name').notNull(),
+  isPersonal: boolean('is_personal').notNull().default(false),
+  isPublic: boolean('is_public').notNull().default(false),
+  publicCanEdit: boolean('public_can_edit').notNull().default(false),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+}, (t) => [index('workspaces_owner_idx').on(t.ownerId), uniqueIndex('workspaces_personal_uq').on(t.ownerId).where(sql`${t.isPersonal}`)]);
+
+export const workspaceMembers = pgTable('workspace_members', {
+  workspaceId: uuid('workspace_id').notNull().references(() => workspaces.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: memberRole('role').notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index('workspace_members_user_idx').on(t.userId)]);
+
 export const architectures = pgTable('architectures', {
   id: id(),
   ownerId: uuid('owner_id').references(() => users.id, { onDelete: 'cascade' }),
   folderId: uuid('folder_id').references(() => folders.id, { onDelete: 'set null' }),
+  /** null means the owner's personal workspace, so deleting a team workspace loses nothing. */
+  workspaceId: uuid('workspace_id').references(() => workspaces.id, { onDelete: 'set null' }),
   title: text('title').notNull(),
   description: text('description').notNull().default(''),
   kind: architectureKind('kind').notNull().default('user'),
@@ -61,6 +97,8 @@ export const architectures = pgTable('architectures', {
   learnNotes: jsonb('learn_notes').$type<string[]>(),
   graph: jsonb('graph').$type<Graph>().notNull(),
   isPublic: boolean('is_public').notNull().default(false),
+  /** Only meaningful while the design is public: any signed-in person may then edit. */
+  publicCanEdit: boolean('public_can_edit').notNull().default(false),
   forkOf: uuid('fork_of').references((): AnyPgColumn => architectures.id, { onDelete: 'set null' }),
   /** Hash of the original graph at fork time, to tell the user the original changed. */
   forkSourceHash: text('fork_source_hash'),
@@ -77,9 +115,18 @@ export const architectures = pgTable('architectures', {
   index('architectures_slug_idx').on(t.companySlug),
   index('architectures_public_idx').on(t.isPublic),
   index('architectures_folder_idx').on(t.folderId),
+  index('architectures_workspace_idx').on(t.workspaceId),
   uniqueIndex('architectures_preset_slug_uq').on(t.companySlug).where(sql`${t.kind} = 'preset'`),
   uniqueIndex('architectures_import_uq').on(t.ownerId, t.importHash).where(sql`${t.importHash} is not null`),
 ]);
+
+/** People the owner has invited. The owner is not listed here. */
+export const architectureMembers = pgTable('architecture_members', {
+  architectureId: uuid('architecture_id').notNull().references(() => architectures.id, { onDelete: 'cascade' }),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  role: memberRole('role').notNull(),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.architectureId, t.userId] }), index('members_user_idx').on(t.userId)]);
 
 export const scenarios = pgTable('scenarios', {
   id: id(),

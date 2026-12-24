@@ -11,7 +11,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx src/db/cli.ts migrate",
     "db:seed": "tsx src/db/cli.ts seed",
-    "cleanup": "tsx src/db/cli.ts cleanup"
+    "cleanup": "tsx src/db/cli.ts cleanup",
+    "insights": "tsx src/db/cli.ts insights"
   },
   "keywords": [],
   "author": "",
@@ -24,17 +25,21 @@
     "express": "^5.3.0",
     "helmet": "^9.0.0",
     "ioredis": "^6.2.0",
+    "nodemailer": "^11.1.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
     "pino-http": "^11.0.0",
+    "ws": "^8.23.4",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@types/cors": "^2.8.19",
     "@types/express": "^5.0.6",
     "@types/node": "^22.20.8",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/supertest": "^7.2.1",
+    "@types/ws": "^8.18.2",
     "drizzle-kit": "^0.31.11",
     "pino-pretty": "^13.2.0",
     "supertest": "^7.3.2",

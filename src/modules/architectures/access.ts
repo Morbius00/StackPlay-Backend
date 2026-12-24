@@ -2,8 +2,9 @@
 import { and, count, eq } from 'drizzle-orm';
 import { LIMITS } from '../../config/limits.js';
 import type { Db, Tx } from '../../db/client.js';
-import { architectures, users } from '../../db/schema.js';
+import { architectureMembers, architectures, users, workspaces } from '../../db/schema.js';
 import { AppError, limitReached, notFound } from '../../lib/errors.js';
+import { workspaceRole, type WorkspaceRole } from '../workspaces/access.js';
 
 export type Architecture = typeof architectures.$inferSelect;
 
@@ -27,20 +28,66 @@ export async function lockOwned(tx: Tx, id: string, userId: string): Promise<Arc
   return assertOwned(row, userId);
 }
 
-/** A public file stays visible only while its owner is not deleting their account. */
+/** A public or shared file stays visible only while its owner is not deleting their account. */
 export async function ownerIsActive(db: Db | Tx, ownerId: string | null): Promise<{ displayName: string } | null> {
   if (!ownerId) return null;
   const [owner] = await db.select().from(users).where(eq(users.id, ownerId));
   return owner && !owner.deletionRequestedAt ? { displayName: owner.displayName } : null;
 }
 
-/** Own files, presets, and public files. */
+export type Role = 'owner' | 'editor' | 'viewer';
+
+/** What this person may do with this file. null means they must not learn it exists. */
+export async function roleOf(db: Db | Tx, row: Architecture | undefined, userId?: string): Promise<Role | null> {
+  if (!row || row.deletedAt) return null;
+  if (row.kind === 'preset') return 'viewer';
+  // Presets are open to everyone. Anyone's own design, public or not, needs an account.
+  if (!userId) return null;
+  if (row.ownerId === userId) return 'owner';
+  if (!(await ownerIsActive(db, row.ownerId))) return null;
+  const [member] = await db.select().from(architectureMembers).where(and(eq(architectureMembers.architectureId, row.id), eq(architectureMembers.userId, userId)));
+  const team = await teamRole(db, row, userId);
+  if (member?.role === 'editor' || team === 'editor' || team === 'owner' || (row.isPublic && row.publicCanEdit)) return 'editor';
+  return member || team || row.isPublic ? 'viewer' : null;
+}
+
+/** What the workspace holding this file allows. */
+export async function teamRole(db: Db | Tx, row: Architecture, userId: string): Promise<WorkspaceRole | null> {
+  if (!row.workspaceId) return null;
+  const [workspace] = await db.select().from(workspaces).where(eq(workspaces.id, row.workspaceId));
+  return workspaceRole(db, workspace, userId);
+}
+
+/** Presets for anyone. Signed in: own files, files shared with you, and public files. */
 export async function getReadable(db: Db | Tx, id: string, userId?: string): Promise<Architecture> {
   const [row] = await db.select().from(architectures).where(eq(architectures.id, id));
-  if (!row || row.deletedAt) throw notFound('Architecture');
-  if (row.kind === 'preset' || (userId && row.ownerId === userId)) return row;
-  if (row.isPublic && (await ownerIsActive(db, row.ownerId))) return row;
-  throw notFound('Architecture');
+  if (!row || !(await roleOf(db, row, userId))) throw notFound('Architecture');
+  return row;
+}
+
+async function assertEditable(db: Db | Tx, row: Architecture | undefined, userId: string): Promise<Architecture> {
+  if (row?.kind === 'preset') assertOwned(row, userId);
+  const role = await roleOf(db, row, userId);
+  if (!role) throw notFound('Architecture');
+  if (role === 'viewer') {
+    // Invited viewers are told why. To a passer-by on a public link it stays "not found".
+    const [invited] = await db.select().from(architectureMembers).where(and(eq(architectureMembers.architectureId, row!.id), eq(architectureMembers.userId, userId)));
+    if (!invited && !(await teamRole(db, row!, userId))) throw notFound('Architecture');
+    throw new AppError(403, 'read_only', 'You can view this design but not change it. Ask the owner for edit access.');
+  }
+  return row!;
+}
+
+/** The owner or anyone who may write. */
+export async function getEditable(db: Db | Tx, id: string, userId: string): Promise<Architecture> {
+  const [row] = await db.select().from(architectures).where(eq(architectures.id, id));
+  return assertEditable(db, row, userId);
+}
+
+/** Same as getEditable, and holds a row lock until the transaction ends. */
+export async function lockEditable(tx: Tx, id: string, userId: string): Promise<Architecture> {
+  const [row] = await tx.select().from(architectures).where(eq(architectures.id, id)).for('no key update');
+  return assertEditable(tx, row, userId);
 }
 
 /** Call inside a transaction that holds the workspace lock. Trashed files count too. */

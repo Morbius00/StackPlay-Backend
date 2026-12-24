@@ -4,6 +4,7 @@ import { LIMITS } from '../../config/limits.js';
 import type { Context } from '../../context.js';
 import { architectures, scenarios, shareLinks } from '../../db/schema.js';
 import { notFound } from '../../lib/errors.js';
+import { requireUser } from '../../middleware/auth.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { ownerIsActive } from '../architectures/access.js';
 import { publicDto } from '../architectures/dto.js';
@@ -13,7 +14,7 @@ export function shareRoutes(ctx: Context): Router {
   const router = Router();
 
   /** Works only while the design is public, not trashed, and its owner is active. */
-  router.get('/:slug', rateLimit(ctx, 'share', LIMITS.rate.share), async (req, res) => {
+  router.get('/:slug', rateLimit(ctx, 'share', LIMITS.rate.share), requireUser(ctx), async (req, res) => {
     const [row] = await ctx.db
       .select({ file: architectures })
       .from(shareLinks)

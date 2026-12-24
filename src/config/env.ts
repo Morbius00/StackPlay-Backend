@@ -6,12 +6,21 @@ const schema = z.object({
   DATABASE_URL: z.string().default(''),
   AUTH_SECRET: z.string().default(''),
   CORS_ORIGIN: z.string().default('http://localhost:5173'),
-  REDIS_URL: z.string().default(''),
+  REDIS_URL: z
+    .string()
+    .refine((v) => !v || (/^rediss?:\/\/\S+$/.test(v) && URL.canParse(v)), 'must be a redis:// or rediss:// URL only, not the redis-cli command')
+    .default(''),
   AI_PROVIDER: z.enum(['gemini', 'groq']).default('gemini'),
   AI_API_KEY: z.string().default(''),
   AI_MODEL: z.string().default(''),
   COACH_DAILY_LIMIT: z.coerce.number().int().min(0).default(20),
   TRUST_PROXY: z.coerce.number().int().min(0).default(0),
+  SMTP_HOST: z.string().default(''),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_USER: z.string().default(''),
+  SMTP_PASS: z.string().default(''),
+  /** Where contact form messages arrive. Only the server knows it. */
+  CONTACT_TO: z.email().or(z.literal('')).default(''),
 });
 
 export type Env = z.infer<typeof schema>;

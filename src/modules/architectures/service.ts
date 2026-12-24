@@ -6,7 +6,7 @@ import { AppError, conflict } from '../../lib/errors.js';
 import type { Graph } from '../../shared/graph.js';
 import { maybeAutosave } from '../history/service.js';
 import { assertFolder, createFolder, liveFolders, lockWorkspace } from '../folders/service.js';
-import { assertRoomForFiles, lockOwned, type Architecture } from './access.js';
+import { assertRoomForFiles, lockEditable, teamRole, type Architecture } from './access.js';
 
 export interface Changes {
   title?: string;
@@ -22,7 +22,13 @@ export interface Changes {
  */
 export async function saveArchitecture(db: Db, id: string, userId: string, changes: Changes): Promise<Architecture> {
   return db.transaction(async (tx) => {
-    const current = await lockOwned(tx, id, userId);
+    const current = await lockEditable(tx, id, userId);
+    const settings = changes.title !== undefined || changes.description !== undefined || changes.isPublic !== undefined;
+    if (settings && current.ownerId !== userId) {
+      // Workspace editors may name the team's projects; who sees them stays with the owner.
+      const naming = changes.isPublic === undefined && (await teamRole(tx, current, userId)) === 'editor';
+      if (!naming) throw new AppError(403, 'owner_only', 'Only the owner can rename this design or change who sees it.');
+    }
     const graphChanged = !!changes.graph && contentHash(changes.graph) !== contentHash(current.graph);
     if (graphChanged && changes.baseRevision !== current.revision) {
       if (changes.baseRevision === undefined) throw new AppError(400, 'bad_request', 'baseRevision is required to save the design.');
@@ -35,6 +41,7 @@ export async function saveArchitecture(db: Db, id: string, userId: string, chang
     if (changes.title !== undefined && changes.title !== current.title) set.title = changes.title;
     if (changes.description !== undefined && changes.description !== current.description) set.description = changes.description;
     if (changes.isPublic !== undefined && changes.isPublic !== current.isPublic) set.isPublic = changes.isPublic;
+    if (changes.isPublic === false) set.publicCanEdit = false;
     if (graphChanged) {
       set.graph = changes.graph;
       set.revision = current.revision + 1;
@@ -49,7 +56,7 @@ export async function saveArchitecture(db: Db, id: string, userId: string, chang
 export async function createArchitecture(
   tx: Tx,
   userId: string,
-  values: { title: string; description?: string; graph: Graph; folderId?: string | null; importHash?: string; forkOf?: string; forkSourceHash?: string },
+  values: { title: string; description?: string; graph: Graph; workspaceId?: string | null; folderId?: string | null; importHash?: string; forkOf?: string; forkSourceHash?: string },
 ): Promise<Architecture> {
   await assertRoomForFiles(tx, userId);
   await assertFolder(tx, userId, values.folderId);

@@ -12,6 +12,7 @@ export interface AuthUser {
   email: string;
   displayName: string;
   avatarUrl: string | null;
+  onboardedAt: Date | null;
   createdAt: Date;
   deletionRequestedAt: Date | null;
   sessionId: string;
@@ -39,6 +40,7 @@ export function loadUser(ctx: Context): RequestHandler {
         email: users.email,
         displayName: users.displayName,
         avatarUrl: users.avatarUrl,
+        onboardedAt: users.onboardedAt,
         createdAt: users.createdAt,
         deletionRequestedAt: users.deletionRequestedAt,
         sessionId: sessions.id,

@@ -12,7 +12,7 @@ import { requireUser, userOf } from '../../middleware/auth.js';
 import { graphSchema, textField } from '../../shared/graph.js';
 import { runSummarySchema } from '../../shared/run.js';
 import { scenarioConfigSchema } from '../../shared/scenario.js';
-import { getOwned, lockOwned } from '../architectures/access.js';
+import { getEditable, lockEditable } from '../architectures/access.js';
 import { ownerDto } from '../architectures/dto.js';
 import { compareSummaries } from './compare.js';
 import { createVersion, diffGraphs, latestVersion } from './service.js';
@@ -51,7 +51,7 @@ export function historyRoutes(ctx: Context): Router {
   }
 
   router.get('/architectures/:id/versions', auth, async (req, res) => {
-    const file = await getOwned(db, idParam(req), userOf(req).id);
+    const file = await getEditable(db, idParam(req), userOf(req).id);
     const rows = await db
       .select()
       .from(architectureVersions)
@@ -65,21 +65,21 @@ export function historyRoutes(ctx: Context): Router {
     const { label } = bodyOf(req, versionBody);
     const me = userOf(req).id;
     const version = await db.transaction(async (tx) => {
-      const file = await lockOwned(tx, id, me);
+      const file = await lockEditable(tx, id, me);
       return createVersion(tx, { architectureId: id, graph: file.graph, source: 'manual', label, userId: me });
     });
     res.status(201).json({ version: versionDto(version) });
   });
 
   router.get('/architectures/:id/versions/diff', auth, async (req, res) => {
-    const file = await getOwned(db, idParam(req), userOf(req).id);
+    const file = await getEditable(db, idParam(req), userOf(req).id);
     const q = z.object({ from: z.uuid(), to: z.uuid() }).parse(req.query);
     const [from, to] = [await versionOf(file.id, q.from), await versionOf(file.id, q.to)];
     res.json({ from: versionDto(from), to: versionDto(to), diff: diffGraphs(from.graph, to.graph) });
   });
 
   router.get('/architectures/:id/versions/:versionId', auth, async (req, res) => {
-    const file = await getOwned(db, idParam(req), userOf(req).id);
+    const file = await getEditable(db, idParam(req), userOf(req).id);
     const v = await versionOf(file.id, idParam(req, 'versionId'));
     res.json({ version: { ...versionDto(v), graph: v.graph } });
   });
@@ -90,7 +90,7 @@ export function historyRoutes(ctx: Context): Router {
     const versionId = idParam(req, 'versionId');
     const me = userOf(req).id;
     const row = await db.transaction(async (tx) => {
-      const file = await lockOwned(tx, id, me);
+      const file = await lockEditable(tx, id, me);
       const [target] = await tx
         .select()
         .from(architectureVersions)
@@ -106,6 +106,7 @@ export function historyRoutes(ctx: Context): Router {
         .returning();
       return updated!;
     });
+    ctx.rooms?.refresh(id);
     res.json({ architecture: ownerDto(row) });
   });
 
@@ -125,7 +126,7 @@ export function historyRoutes(ctx: Context): Router {
     const body = bodyOf(req, runBody);
     const me = userOf(req).id;
     const run = await db.transaction(async (tx) => {
-      const file = await lockOwned(tx, id, me);
+      const file = await lockEditable(tx, id, me);
       if (body.scenarioId) {
         const [s] = await tx.select().from(scenarios).where(eq(scenarios.id, body.scenarioId));
         if (!s || (s.architectureId && s.architectureId !== id)) throw badRequest('That scenario does not belong to this design.');
@@ -156,7 +157,7 @@ export function historyRoutes(ctx: Context): Router {
   });
 
   router.get('/architectures/:id/runs', auth, async (req, res) => {
-    const file = await getOwned(db, idParam(req), userOf(req).id);
+    const file = await getEditable(db, idParam(req), userOf(req).id);
     const rows = await db
       .select({ run: simulationRuns, versionNumber: architectureVersions.versionNumber, versionLabel: architectureVersions.label })
       .from(simulationRuns)
@@ -169,7 +170,7 @@ export function historyRoutes(ctx: Context): Router {
   async function ownRun(runId: string, userId: string) {
     const [run] = await db.select().from(simulationRuns).where(eq(simulationRuns.id, runId));
     if (!run) throw notFound('Run');
-    await getOwned(db, run.architectureId, userId);
+    await getEditable(db, run.architectureId, userId);
     return run;
   }
 
@@ -191,7 +192,7 @@ export function historyRoutes(ctx: Context): Router {
     const run = await ownRun(idParam(req), userOf(req).id);
     const { isPinned } = bodyOf(req, pinBody);
     const updated = await db.transaction(async (tx) => {
-      await lockOwned(tx, run.architectureId, userOf(req).id);
+      await lockEditable(tx, run.architectureId, userOf(req).id);
       if (isPinned && !run.isPinned) {
         const pinned = await tx
           .select({ id: simulationRuns.id })

@@ -2,42 +2,38 @@ import cors from 'cors';
 import { sql } from 'drizzle-orm';
 import express, { Router, type Express } from 'express';
 import helmet from 'helmet';
-import { pinoHttp } from 'pino-http';
 import type { Logger } from 'pino';
 import { LIMITS } from './config/limits.js';
 import type { Context } from './context.js';
 import { AppError } from './lib/errors.js';
+import { requestLog } from './lib/requestLog.js';
 import { loadUser } from './middleware/auth.js';
 import { errorHandler } from './middleware/errorHandler.js';
 import { rateLimit } from './middleware/rateLimit.js';
 import { architectureRoutes } from './modules/architectures/routes.js';
 import { transferRoutes } from './modules/architectures/transfer.js';
+import { avatarRoutes } from './modules/auth/avatar.js';
 import { authRoutes } from './modules/auth/routes.js';
 import { catalogRoutes } from './modules/catalog/routes.js';
 import { coachRoutes } from './modules/coach/routes.js';
+import { contactRoutes } from './modules/contact/routes.js';
 import { folderRoutes } from './modules/folders/routes.js';
 import { historyRoutes } from './modules/history/routes.js';
+import { createRooms } from './modules/realtime/rooms.js';
 import { scenarioRoutes } from './modules/scenarios/routes.js';
 import { shareRoutes } from './modules/sharing/routes.js';
 import { trashRoutes } from './modules/trash/routes.js';
+import { workspaceRoutes } from './modules/workspaces/routes.js';
 
 export function createApp(ctx: Context, logger?: Logger): Express {
+  ctx.rooms ??= createRooms(ctx);
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', ctx.env.TRUST_PROXY);
 
   if (logger) {
-    app.use(
-      pinoHttp({
-        logger,
-        // Method, path and status only: no headers, tokens or bodies in the logs.
-        serializers: {
-          req: (req) => ({ method: req.method, url: req.url }),
-          res: (res) => ({ status: res.statusCode }),
-        },
-        autoLogging: { ignore: (req) => req.url?.endsWith('/health') ?? false },
-      }),
-    );
+    ctx.log ??= logger;
+    app.use(requestLog(logger));
   }
   app.use(helmet({ crossOriginResourcePolicy: { policy: 'cross-origin' } }));
   app.use(
@@ -67,15 +63,18 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   api.use(loadUser(ctx));
 
   api.use('/auth', authRoutes(ctx));
+  api.use('/avatars', avatarRoutes(ctx));
   api.use(catalogRoutes(ctx));
   api.use('/architectures', transferRoutes(ctx));
   api.use(historyRoutes(ctx));
   api.use(coachRoutes(ctx));
   api.use('/architectures', architectureRoutes(ctx));
   api.use('/folders', folderRoutes(ctx));
+  api.use('/workspaces', workspaceRoutes(ctx));
   api.use('/trash', trashRoutes(ctx));
   api.use('/scenarios', scenarioRoutes(ctx));
   api.use('/s', shareRoutes(ctx));
+  api.use('/contact', contactRoutes(ctx));
 
   app.use('/api/v1', api);
   app.use(() => {

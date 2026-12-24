@@ -18,6 +18,8 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 | 413 | `payload_too_large` |
 | 422 | `limit_reached` |
 | 429 | rate limit, or `coach_limit_reached` (with `details.resetsAt`) |
+| 500 | `internal_error`, `mail_failed` |
+| 501 | `contact_unavailable` |
 
 ## Health
 
@@ -33,6 +35,12 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 | `POST /auth/login` | - | `{email,password}` | `{user,token,expiresAt}` |
 | `POST /auth/logout` | yes | | 204 |
 | `GET /auth/me` | yes | | `{user}` |
+| `PATCH /auth/me` | yes | `{displayName}` | `{user}` |
+| `GET /auth/me/onboarding` | yes | | `{answers}`, `null` if skipped or not asked |
+| `PUT /auth/me/onboarding` | yes | `{answers:{role,purpose[],experience,interest[]}}`, or `{answers:null}` to skip | `{user}` with `onboarded` |
+| `PUT /auth/me/avatar` | yes | `{image}`, a JPEG, PNG or WebP data URL up to 200 KB | `{user}` with `avatarUrl` |
+| `DELETE /auth/me/avatar` | yes | | `{user}` |
+| `GET /avatars/:userId` | - | | the picture |
 | `GET /auth/me/usage` | yes | | `{usage,warnings}` |
 | `GET /auth/me/export` | yes | | all of the user's data |
 | `DELETE /auth/me` | yes | `{password}` | `{user}` with `deletionScheduledAt` |
@@ -80,6 +88,47 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 ```
 
 `config` follows the engine spec; `GET /node-types` returns a full default for every kind. `zone` is optional. Edges to missing nodes are dropped.
+
+## Collaboration
+
+Without signing in, only the catalogue and presets can be read. Every design a person made, public or not, and every `/s/:slug` link needs an account.
+
+A design has one owner. Everyone else is an **editor** (read and write) or a **viewer** (read only). Editors can change the graph, scenarios, versions and runs. Only the owner can rename, delete, move, star, or change who has access.
+
+| Method and path | Who | Notes |
+|---|---|---|
+| `GET /architectures/shared` | signed in | Designs other people invited you to |
+| `GET /architectures/:id/members` | owner | `{visibility, members}` |
+| `POST /architectures/:id/members` | owner | `{email, role}`. The person needs an account |
+| `PATCH /architectures/:id/members/:userId` | owner | `{role}` |
+| `DELETE /architectures/:id/members/:userId` | owner, or yourself | Removing yourself leaves the design |
+| `PUT /architectures/:id/access` | owner | `{visibility}`: `private`, `view` or `edit`. both still need sign-in |
+
+`GET /architectures/:id` returns `role` for the person asking.
+
+### Live editing: `WS /api/v1/live`
+
+JSON messages. The first must be `{t: "join", designId, token}` (a signed-in token is required).
+
+- Client sends: `ops {seq, ops}`, `save {id}`, `cursor {at}`, `select {ids}`, `run {title, config}`.
+- Server sends: `joined`, `ack`, `ops`, `sync` (replace your graph), `saved`, `flushed`, `role`, `peers`, `cursor`, `select`, `run`, `scenarios`, `error`.
+
+Ops are defined in `src/shared/ops.ts`. The server applies them in arrival order, so for the same field the last write wins.
+
+## Workspaces (all need sign-in)
+
+A workspace holds projects and has its own link, `/workspace/:id` in the web app. Everyone has one private personal workspace. Team workspaces have editors and viewers, who get every project inside. A project made in a team workspace belongs to the workspace owner.
+
+| Method and path | Who | Notes |
+|---|---|---|
+| `GET /workspaces` | signed in | Yours and the ones you belong to |
+| `POST /workspaces` | signed in | `{name}` |
+| `GET /workspaces/:id` | anyone with access | `{workspace, members, projects}` |
+| `PATCH /workspaces/:id` | owner | `{name}` |
+| `DELETE /workspaces/:id` | owner | Projects move to the personal workspace |
+| `GET/POST /workspaces/:id/members`, `PATCH/DELETE .../:userId`, `PUT /workspaces/:id/access` | owner | Same shapes as for designs. Members may remove themselves |
+
+`POST /architectures` and fork accept `workspaceId`. `POST /architectures/:id/move` accepts `folderId` or `workspaceId` (your own workspaces only). Folders exist only in the personal workspace.
 
 ## Folders and trash
 
@@ -130,11 +179,13 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 | --- | --- | --- |
 | `GET /coach/quota` | | `{limit,remaining,resetsAt,aiEnabled}` |
 | `POST /coach/analyze` | `{context}` | `{source,analysis,quota}` |
-| `POST /coach/threads` | `{architectureId,runId?,title?,context?}` | `{thread,source,messages,quota}` |
+| `POST /coach/threads` | `{architectureId,runId?,title?,context?,useAi?}` | `{thread,source,messages,quota}` |
 | `GET /architectures/:id/coach/threads` | | `{threads}` |
 | `GET /coach/threads/:id` | | `{thread,messages}` |
 | `POST /coach/threads/:id/messages` | `{question}` (500 max) | `{source,reply,saved,quota}` |
 | `DELETE /coach/threads/:id` | | 204 |
+
+The app calls the AI only when the user asks. `useAi: false` opens a conversation without an AI call, so a first question costs one call, not two.
 
 `source` is `ai`, `cache` or `rules`. When a follow-up cannot reach the AI, `saved` is `false` and nothing is stored.
 
@@ -145,3 +196,11 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 ```json
 { "headline": "...", "insights": [{ "title": "...", "explanation": "...", "nodeId": "a", "suggestions": ["..."] }] }
 ```
+
+## Contact
+
+| Route | Auth | Body | Returns |
+| --- | --- | --- | --- |
+| `POST /contact` | - | `{email,message,extra?}` | 204 |
+
+Mails the message to `CONTACT_TO` through the SMTP account, with `Reply-To` set to the visitor. `message` is 5 to 2000 characters, plain text. `extra` is a hidden field: if it is filled the call returns 204 and nothing is sent. Limits: 5 in 10 minutes per address, 50 a day in total. `501 contact_unavailable` until SMTP is configured, `500 mail_failed` if the mail server refuses.

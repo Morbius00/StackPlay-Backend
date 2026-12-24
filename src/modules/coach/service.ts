@@ -49,11 +49,12 @@ export interface Analysed {
 }
 
 /** Explains a run. Identical runs reuse the earlier answer and cost nothing. */
-export async function analyse(ctx: Context, res: Response, userId: string, context: CoachContext): Promise<Analysed> {
+export async function analyse(ctx: Context, res: Response, userId: string, context: CoachContext, useAi = true): Promise<Analysed> {
   const summaryHash = contentHash(context);
   const cacheKey = `coach-answer:${userId}:${summaryHash}`;
 
   const hit = await ctx.kv.get(cacheKey);
+  if (hit) ctx.log?.info('AI coach: same run as before, reusing the saved answer');
   if (hit) return { source: 'cache', analysis: analysisSchema.parse(JSON.parse(hit)), summaryHash };
 
   const [stored] = await ctx.db
@@ -67,17 +68,19 @@ export async function analyse(ctx: Context, res: Response, userId: string, conte
 
   const fallback: Analysed = { source: 'rules', analysis: rulesAnalysis(context), summaryHash };
   const ai = ctx.ai;
-  if (!ai) return fallback;
+  if (!ai || !useAi) return fallback;
+  const started = Date.now();
   try {
     const analysis = await withQuota(ctx, res, userId, async () => {
       const text = await ai.complete(ANALYSIS_PROMPT, [{ role: 'user', content: JSON.stringify(context) }], { json: true });
       return analysisSchema.parse(JSON.parse(text.replace(/^```(?:json)?\s*|\s*```$/g, '')));
     });
+    ctx.log?.info(`AI coach: ${ctx.env.AI_PROVIDER} explained the run in ${Date.now() - started}ms`);
     await ctx.kv.set(cacheKey, JSON.stringify(analysis), LIMITS.coach.cacheSeconds);
     return { source: 'ai', analysis, summaryHash };
   } catch (error) {
     if (error instanceof AppError) throw error;
-    res.req.log?.warn({ err: error }, 'coach AI call failed');
+    ctx.log?.warn(`AI coach: the ${ctx.env.AI_PROVIDER} call failed, using built-in checks. ${error instanceof Error ? error.message : error}`);
     return fallback;
   }
 }
@@ -102,7 +105,7 @@ export async function followUp(
     return await withQuota(ctx, res, userId, async () => (await ai.complete(CHAT_PROMPT, messages, { json: false })).slice(0, 4000));
   } catch (error) {
     if (error instanceof AppError) throw error;
-    res.req.log?.warn({ err: error }, 'coach AI call failed');
+    ctx.log?.warn(`AI coach: the ${ctx.env.AI_PROVIDER} call failed, using built-in checks. ${error instanceof Error ? error.message : error}`);
     return null;
   }
 }

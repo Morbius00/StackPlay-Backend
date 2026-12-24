@@ -59,4 +59,14 @@ describe('coach', () => {
     await (await t.user()).get(`/coach/threads/${id}`).expect(404);
     await u.del(`/coach/threads/${id}`).expect(204);
   });
+
+  it('opens a conversation for a question without spending a call on an explanation', async () => {
+    const u = await t.user();
+    const a = await make(u);
+    calls = 0;
+    const thread = await u.post('/coach/threads').send({ architectureId: a.id, context: context(7), useAi: false }).expect(201);
+    expect(thread.body.source).toBe('rules');
+    await u.post(`/coach/threads/${thread.body.thread.id}/messages`).send({ question: 'Why?' }).expect(201);
+    expect(calls).toBe(1);
+  });
 });

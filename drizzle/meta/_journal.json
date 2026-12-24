@@ -8,6 +8,27 @@
       "when": 1797955525385,
       "tag": "0000_wooden_mystique",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1798129866200,
+      "tag": "0001_absent_white_tiger",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798131247247,
+      "tag": "0002_great_roughhouse",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798137003171,
+      "tag": "0003_watery_spacker_dave",
+      "breakpoints": true
     }
   ]
 }

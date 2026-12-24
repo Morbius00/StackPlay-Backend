@@ -9,7 +9,7 @@ import { bodyOf, idParam } from '../../lib/http.js';
 import { requireUser, userOf } from '../../middleware/auth.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { nameField, textField } from '../../shared/graph.js';
-import { getOwned } from '../architectures/access.js';
+import { getEditable } from '../architectures/access.js';
 import { rulesReply } from './fallback.js';
 import { analyse, followUp, quota } from './service.js';
 import { analysisSchema, coachContextSchema, type CoachContext } from './types.js';
@@ -20,6 +20,8 @@ const threadBody = z.object({
   runId: z.uuid().optional(),
   title: nameField(100).optional(),
   context: coachContextSchema.optional(),
+  /** False opens the conversation without spending an AI call on an opening explanation. */
+  useAi: z.boolean().default(true),
 });
 const messageBody = z.object({ question: textField(500).refine((q) => q.length > 0, 'cannot be empty') });
 
@@ -42,7 +44,7 @@ export function coachRoutes(ctx: Context): Router {
   async function ownThread(id: string, userId: string) {
     const [thread] = await db.select().from(coachThreads).where(and(eq(coachThreads.id, id), eq(coachThreads.userId, userId)));
     if (!thread) throw notFound('Conversation');
-    await getOwned(db, thread.architectureId, userId);
+    await getEditable(db, thread.architectureId, userId);
     return thread;
   }
 
@@ -58,15 +60,15 @@ export function coachRoutes(ctx: Context): Router {
   });
 
   router.get('/architectures/:id/coach/threads', auth, async (req, res) => {
-    const file = await getOwned(db, idParam(req), userOf(req).id);
-    const rows = await db.select().from(coachThreads).where(eq(coachThreads.architectureId, file.id)).orderBy(desc(coachThreads.createdAt));
+    const file = await getEditable(db, idParam(req), userOf(req).id);
+    const rows = await db.select().from(coachThreads).where(and(eq(coachThreads.architectureId, file.id), eq(coachThreads.userId, userOf(req).id))).orderBy(desc(coachThreads.createdAt));
     res.json({ threads: rows.map(threadDto) });
   });
 
   router.post('/coach/threads', perIp, json, auth, async (req, res) => {
     const body = bodyOf(req, threadBody);
     const me = userOf(req).id;
-    const file = await getOwned(db, body.architectureId, me);
+    const file = await getEditable(db, body.architectureId, me);
     let context: CoachContext | undefined = body.context;
     if (body.runId) {
       const [run] = await db
@@ -77,14 +79,14 @@ export function coachRoutes(ctx: Context): Router {
       context ??= coachContextSchema.parse({ summary: run.summary });
     }
     if (!context) throw badRequest('Send a runId or a run summary to start a conversation.');
-    const [existing] = await db.select({ n: count() }).from(coachThreads).where(eq(coachThreads.architectureId, file.id));
+    const [existing] = await db.select({ n: count() }).from(coachThreads).where(and(eq(coachThreads.architectureId, file.id), eq(coachThreads.userId, me)));
     if (existing!.n >= LIMITS.coach.maxThreadsPerArchitecture) {
       throw limitReached('This design has too many conversations. Delete an old one first.');
     }
 
-    const { source, analysis, summaryHash } = await analyse(ctx, res, me, context);
+    const { source, analysis, summaryHash } = await analyse(ctx, res, me, context, body.useAi);
     // A rule-based answer is not stored under the hash, so AI can answer this run later.
-    const stored = source === 'rules' ? { content: rulesReply(context), summaryHash: null } : { content: JSON.stringify(analysis), summaryHash };
+    const stored = source === 'rules' ? { content: body.useAi ? rulesReply(context) : analysis.headline, summaryHash: null } : { content: JSON.stringify(analysis), summaryHash };
     const { thread, message } = await db.transaction(async (tx) => {
       const [thread] = await tx
         .insert(coachThreads)

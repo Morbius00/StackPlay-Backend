@@ -6,15 +6,16 @@ import { openDatabase } from '../src/db/client.js';
 import { seed } from '../src/db/seed.js';
 import { MemoryKv } from '../src/lib/kv.js';
 import type { AiProvider } from '../src/modules/coach/provider.js';
+import type { Mailer } from '../src/modules/contact/mailer.js';
 import { defaultConfigOf } from '../src/db/seeds/nodeTypes.js';
 import type { NodeKind } from '../src/shared/graph.js';
 
-export async function setup(options: { ai?: AiProvider | null; env?: Record<string, string> } = {}) {
+export async function setup(options: { ai?: AiProvider | null; mailer?: Mailer | null; env?: Record<string, string> } = {}) {
   const database = await openDatabase('', 'memory://');
   await database.migrate();
   await seed(database.db);
   const env = loadEnv({ NODE_ENV: 'test', ...options.env });
-  const ctx: Context = { env, db: database.db, kv: new MemoryKv(), ai: options.ai ?? null };
+  const ctx: Context = { env, db: database.db, kv: new MemoryKv(), ai: options.ai ?? null, mailer: options.mailer ?? null };
   const app = createApp(ctx);
   let counter = 0;
 

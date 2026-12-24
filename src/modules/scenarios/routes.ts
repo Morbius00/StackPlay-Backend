@@ -9,7 +9,7 @@ import { bodyOf, idParam } from '../../lib/http.js';
 import { requireUser, userOf } from '../../middleware/auth.js';
 import { nameField, textField } from '../../shared/graph.js';
 import { scenarioConfigSchema } from '../../shared/scenario.js';
-import { getOwned, getReadable, lockOwned } from '../architectures/access.js';
+import { getEditable, getReadable, lockEditable } from '../architectures/access.js';
 
 /** Requests and responses use the same flat shape. */
 const createBody = z.object({
@@ -51,7 +51,7 @@ export function scenarioRoutes(ctx: Context): Router {
   router.post('/', requireUser(ctx), async (req, res) => {
     const body = bodyOf(req, createBody);
     const row = await ctx.db.transaction(async (tx) => {
-      await lockOwned(tx, body.architectureId, userOf(req).id);
+      await lockEditable(tx, body.architectureId, userOf(req).id);
       const [existing] = await tx.select({ n: count() }).from(scenarios).where(eq(scenarios.architectureId, body.architectureId));
       if (existing!.n >= LIMITS.scenarios.maxPerArchitecture) {
         throw limitReached(`A design can have up to ${LIMITS.scenarios.maxPerArchitecture} scenarios.`);
@@ -60,13 +60,14 @@ export function scenarioRoutes(ctx: Context): Router {
       const [created] = await tx.insert(scenarios).values({ architectureId, title, description: story, question, config }).returning();
       return created!;
     });
+    ctx.rooms?.scenariosChanged(body.architectureId);
     res.status(201).json({ scenario: scenarioDto(row) });
   });
 
   async function ownScenario(id: string, userId: string) {
     const [row] = await ctx.db.select().from(scenarios).where(eq(scenarios.id, id));
     if (!row?.architectureId) throw notFound('Scenario');
-    await getOwned(ctx.db, row.architectureId, userId);
+    await getEditable(ctx.db, row.architectureId, userId);
     return row;
   }
 
@@ -88,12 +89,14 @@ export function scenarioRoutes(ctx: Context): Router {
       .where(eq(scenarios.id, current.id))
       .returning();
     if (!row) throw notFound('Scenario');
+    ctx.rooms?.scenariosChanged(row.architectureId!);
     res.json({ scenario: scenarioDto(row) });
   });
 
   router.delete('/:id', requireUser(ctx), async (req, res) => {
     const current = await ownScenario(idParam(req), userOf(req).id);
     await ctx.db.delete(scenarios).where(eq(scenarios.id, current.id));
+    ctx.rooms?.scenariosChanged(current.architectureId!);
     res.status(204).end();
   });
 
