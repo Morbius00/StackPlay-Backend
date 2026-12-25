@@ -16,7 +16,7 @@ function graph(nodes: NodeSpec[], edges: EdgeSpec[]): Graph {
     nodes: nodes.map(([id, kind, label, column, row, extra = {}]) => {
       const { zone, ...overrides } = extra;
       return {
-        id, kind, label, position: { x: column * 200, y: row * 168 },
+        id, kind, label, position: { x: column * 216, y: row * 200 },
         ...(zone ? { zone } : {}),
         config: { ...defaultConfigOf(kind), ...overrides },
       };
@@ -292,6 +292,332 @@ const tickets = graph(
   ],
 );
 
+const movies = graph(
+  [
+    ['users', 'users', 'Viewers', 0, 2],
+    ['cdn', 'cdn', 'Video CDN', 1, 0],
+    ['videos', 'objectStore', 'Video Storage', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['browse', 'appService', 'Browse Service', 3, 1, slow(150, 'zone-a')],
+    ['playback', 'appService', 'Playback Service', 3, 2, slow(150)],
+    ['recommendations', 'appService', 'Recommendation Service', 3, 3, slow(100)],
+    ['browse-cache', 'cache', 'Title Cache', 4, 1],
+    ['title-db', 'nosqlDb', 'Title DB', 5, 1],
+    ['watching', 'stream', 'Watch Events', 4, 2],
+    ['trainer', 'worker', 'Taste Builder', 5, 2],
+    ['rec-cache', 'cache', 'Picks Cache', 4, 3],
+    ['rec-db', 'nosqlDb', 'Picks DB', 5, 3],
+  ],
+  [
+    ['users', 'cdn', 0.7], ['users', 'gateway', 0.3], ['cdn', 'videos'], ['gateway', 'lb'],
+    ['lb', 'browse', 0.45], ['lb', 'playback', 0.25], ['lb', 'recommendations', 0.3],
+    ['browse', 'browse-cache'], ['browse-cache', 'title-db'], ['playback', 'watching'], ['watching', 'trainer'],
+    ['recommendations', 'rec-cache'], ['rec-cache', 'rec-db'],
+  ],
+);
+
+const music = graph(
+  [
+    ['users', 'users', 'Listeners', 0, 2],
+    ['cdn', 'cdn', 'Audio CDN', 1, 0],
+    ['songs', 'objectStore', 'Song Storage', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['search-service', 'appService', 'Search Service', 3, 1, slow(150)],
+    ['playlists', 'appService', 'Playlist Service', 3, 2, slow(120, 'zone-a')],
+    ['player', 'appService', 'Player Service', 3, 3, slow(150)],
+    ['search', 'search', 'Song Index', 4, 1, slow(200)],
+    ['playlist-cache', 'cache', 'Playlist Cache', 4, 2],
+    ['playlist-db', 'sqlDb', 'Playlist DB', 5, 2],
+    ['plays', 'stream', 'Play Events', 4, 3],
+    ['charts', 'worker', 'Charts Builder', 5, 3],
+    ['chart-db', 'nosqlDb', 'Charts DB', 6, 3],
+  ],
+  [
+    ['users', 'cdn', 0.6], ['users', 'gateway', 0.4], ['cdn', 'songs'], ['gateway', 'lb'],
+    ['lb', 'search-service', 0.3], ['lb', 'playlists', 0.4], ['lb', 'player', 0.3],
+    ['search-service', 'search'], ['playlists', 'playlist-cache'], ['playlist-cache', 'playlist-db'],
+    ['player', 'plays'], ['plays', 'charts'], ['charts', 'chart-db'],
+  ],
+);
+
+const files = graph(
+  [
+    ['users', 'users', 'Users', 0, 2],
+    ['cdn', 'cdn', 'Download CDN', 1, 0],
+    ['blocks', 'objectStore', 'File Storage', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['uploads', 'appService', 'Upload Service', 3, 1, slow(100)],
+    ['metadata', 'appService', 'Metadata Service', 3, 2, slow(200, 'zone-a')],
+    ['sync', 'appService', 'Sync Service', 3, 3, slow(150)],
+    ['meta-cache', 'cache', 'Metadata Cache', 4, 2],
+    ['meta-db', 'sqlDb', 'Metadata DB', 5, 2],
+    ['jobs', 'queue', 'File Jobs', 4, 1],
+    ['indexer', 'worker', 'Indexer', 5, 1],
+    ['search', 'search', 'File Search', 6, 1],
+    ['notify', 'notifier', 'Change Alerts', 4, 3],
+  ],
+  [
+    ['users', 'cdn', 0.3], ['users', 'gateway', 0.7], ['cdn', 'blocks'], ['gateway', 'lb'],
+    ['lb', 'uploads', 0.25], ['lb', 'metadata', 0.45], ['lb', 'sync', 0.3],
+    ['uploads', 'blocks'], ['uploads', 'jobs'], ['jobs', 'indexer'], ['indexer', 'search'],
+    ['metadata', 'meta-cache'], ['meta-cache', 'meta-db'], ['sync', 'notify'],
+  ],
+);
+
+const community = graph(
+  [
+    ['users', 'users', 'Members', 0, 2],
+    ['cdn', 'cdn', 'Media CDN', 1, 0],
+    ['media', 'objectStore', 'Media Storage', 2, 0],
+    ['gateway', 'gateway', 'Connection Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['chat-service', 'appService', 'Message Service', 3, 1, slow(700, 'zone-a')],
+    ['servers', 'appService', 'Server Service', 3, 3, slow(150)],
+    ['messages', 'nosqlDb', 'Message DB', 4, 1],
+    ['fanout', 'queue', 'Fan-out Queue', 4, 2],
+    ['delivery', 'worker', 'Delivery Workers', 5, 2],
+    ['push', 'notifier', 'Push Service', 6, 2],
+    ['member-cache', 'cache', 'Member Cache', 4, 3],
+    ['member-db', 'sqlDb', 'Member DB', 5, 3],
+  ],
+  [
+    ['users', 'cdn', 0.2], ['users', 'gateway', 0.8], ['cdn', 'media'], ['gateway', 'lb'],
+    ['lb', 'chat-service', 0.7], ['lb', 'servers', 0.3],
+    ['chat-service', 'messages', 0.5], ['chat-service', 'fanout', 0.5], ['fanout', 'delivery'], ['delivery', 'push'],
+    ['servers', 'member-cache'], ['member-cache', 'member-db'],
+  ],
+);
+
+const upi = graph(
+  [
+    ['users', 'users', 'Users', 0, 2],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['limiter', 'rateLimiter', 'Rate Limiter', 2, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 3, 2],
+    ['transfers', 'appService', 'Transfer Service', 4, 1, slow(500, 'zone-a')],
+    ['history', 'appService', 'History Service', 4, 3, slow(500)],
+    ['breaker', 'circuitBreaker', 'Bank Breaker', 5, 0],
+    ['bank', 'paymentGateway', 'Bank Network', 6, 0, { capacityPerInstance: 400 }],
+    ['ledger', 'sqlDb', 'Ledger', 5, 1, { capacityPerInstance: 800 }],
+    ['events', 'stream', 'Payment Events', 5, 2],
+    ['rewards', 'worker', 'Rewards', 6, 2],
+    ['receipts', 'notifier', 'SMS Alerts', 7, 2],
+    ['history-cache', 'cache', 'History Cache', 5, 3],
+    ['history-db', 'nosqlDb', 'History DB', 6, 3],
+  ],
+  [
+    ['users', 'gateway'], ['gateway', 'limiter'], ['limiter', 'lb'],
+    ['lb', 'transfers', 0.5], ['lb', 'history', 0.5],
+    ['transfers', 'breaker', 0.4], ['breaker', 'bank'], ['transfers', 'ledger', 0.4], ['transfers', 'events', 0.2],
+    ['events', 'rewards'], ['rewards', 'receipts'], ['history', 'history-cache'], ['history-cache', 'history-db'],
+  ],
+);
+
+const meetings = graph(
+  [
+    ['users', 'users', 'Attendees', 0, 2],
+    ['cdn', 'cdn', 'Recording CDN', 1, 0],
+    ['recordings', 'objectStore', 'Recordings', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['meetings', 'appService', 'Meeting Service', 3, 1, slow(150)],
+    ['signalling', 'appService', 'Signalling Service', 3, 2, slow(400, 'zone-a')],
+    ['media-relay', 'appService', 'Media Relay', 3, 3, slow(400, 'zone-a')],
+    ['meeting-db', 'sqlDb', 'Meeting DB', 4, 1],
+    ['presence', 'cache', 'Presence Cache', 4, 2],
+    ['record-queue', 'queue', 'Recording Queue', 4, 3],
+    ['transcoder', 'worker', 'Transcoder', 5, 3],
+    ['invites', 'notifier', 'Invite Sender', 5, 1],
+  ],
+  [
+    ['users', 'cdn', 0.1], ['users', 'gateway', 0.9], ['cdn', 'recordings'], ['gateway', 'lb'],
+    ['lb', 'meetings', 0.2], ['lb', 'signalling', 0.4], ['lb', 'media-relay', 0.4],
+    ['meetings', 'meeting-db'], ['meetings', 'invites', 0.3], ['signalling', 'presence'],
+    ['media-relay', 'record-queue', 0.2], ['record-queue', 'transcoder'], ['transcoder', 'recordings'],
+  ],
+);
+
+const assistant = graph(
+  [
+    ['users', 'users', 'Users', 0, 2],
+    ['cdn', 'cdn', 'CDN', 1, 0],
+    ['assets', 'objectStore', 'App Files', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['limiter', 'rateLimiter', 'Rate Limiter', 2, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 3, 2],
+    ['chats', 'appService', 'Chat Service', 4, 1, slow(300)],
+    ['router', 'appService', 'Model Router', 4, 3, slow(500)],
+    ['session-cache', 'cache', 'Chat Cache', 5, 1],
+    ['history', 'nosqlDb', 'Conversation DB', 6, 1],
+    ['models', 'appService', 'GPU Model Servers', 5, 3, slow(350, 'zone-a')],
+    ['safety-queue', 'queue', 'Safety Queue', 5, 2],
+    ['safety', 'worker', 'Safety Checks', 6, 2],
+  ],
+  [
+    ['users', 'cdn', 0.1], ['users', 'gateway', 0.9], ['cdn', 'assets'], ['gateway', 'limiter'], ['limiter', 'lb'],
+    ['lb', 'chats', 0.4], ['lb', 'router', 0.6], ['chats', 'session-cache'], ['session-cache', 'history'],
+    ['router', 'models'], ['chats', 'safety-queue', 0.3], ['safety-queue', 'safety'],
+  ],
+);
+
+const agent = graph(
+  [
+    ['users', 'users', 'Users', 0, 2],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['limiter', 'rateLimiter', 'Rate Limiter', 2, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 3, 2],
+    ['conversations', 'appService', 'Conversation Service', 4, 1, slow(300)],
+    ['inference', 'appService', 'Inference Servers', 4, 2, slow(300, 'zone-a')],
+    ['tools', 'appService', 'Tool Service', 4, 3, slow(200)],
+    ['prompt-cache', 'cache', 'Prompt Cache', 5, 1],
+    ['conversation-db', 'sqlDb', 'Conversation DB', 6, 1],
+    ['usage', 'stream', 'Usage Events', 5, 2],
+    ['meter', 'worker', 'Usage Meter', 6, 2],
+    ['files', 'objectStore', 'Uploaded Files', 5, 0],
+    ['tool-queue', 'queue', 'Tool Queue', 5, 3],
+    ['sandbox', 'worker', 'Code Sandbox', 6, 3],
+    ['web-index', 'search', 'Web Search', 5, 4, slow(300)],
+  ],
+  [
+    ['users', 'gateway'], ['gateway', 'limiter'], ['limiter', 'lb'],
+    ['lb', 'conversations', 0.3], ['lb', 'inference', 0.5], ['lb', 'tools', 0.2],
+    ['conversations', 'prompt-cache'], ['prompt-cache', 'conversation-db'], ['conversations', 'files', 0.1],
+    ['inference', 'usage', 0.3], ['usage', 'meter'],
+    ['tools', 'tool-queue', 0.5], ['tool-queue', 'sandbox'], ['tools', 'web-index', 0.5],
+  ],
+);
+
+const multiplayer = graph(
+  [
+    ['users', 'users', 'Designers', 0, 2],
+    ['cdn', 'cdn', 'CDN', 1, 0],
+    ['assets', 'objectStore', 'Editor Files', 2, 0],
+    ['gateway', 'gateway', 'Connection Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['documents', 'appService', 'File Service', 3, 1, slow(200)],
+    ['live', 'appService', 'Multiplayer Servers', 3, 2, slow(300, 'zone-a')],
+    ['comments', 'appService', 'Comment Service', 3, 3, slow(200)],
+    ['file-db', 'sqlDb', 'File DB', 4, 1],
+    ['live-state', 'cache', 'Live Document State', 4, 2],
+    ['edit-log', 'stream', 'Edit Log', 4, 4],
+    ['snapshots', 'worker', 'Snapshot Writer', 5, 4],
+    ['design-store', 'objectStore', 'Design Snapshots', 6, 4],
+    ['alerts', 'notifier', 'Mention Alerts', 4, 3],
+  ],
+  [
+    ['users', 'cdn', 0.2], ['users', 'gateway', 0.8], ['cdn', 'assets'], ['gateway', 'lb'],
+    ['lb', 'documents', 0.2], ['lb', 'live', 0.7], ['lb', 'comments', 0.1],
+    ['documents', 'file-db'], ['live', 'live-state'], ['live', 'edit-log', 0.3], ['edit-log', 'snapshots'],
+    ['snapshots', 'design-store'], ['comments', 'alerts'],
+  ],
+);
+
+const bigSale = graph(
+  [
+    ['users', 'users', 'Shoppers', 0, 2],
+    ['cdn', 'cdn', 'CDN', 1, 0],
+    ['assets', 'objectStore', 'Product Images', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['limiter', 'rateLimiter', 'Sale Queue Limiter', 2, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 3, 2],
+    ['catalog', 'appService', 'Catalog Service', 4, 1, slow(250)],
+    ['search-service', 'appService', 'Search Service', 4, 2, slow(250)],
+    ['cart', 'appService', 'Cart Service', 4, 3, slow(200, 'zone-a')],
+    ['orders', 'appService', 'Order Service', 4, 4, slow(200, 'zone-a')],
+    ['product-cache', 'cache', 'Product Cache', 5, 1],
+    ['product-db', 'nosqlDb', 'Product DB', 6, 1],
+    ['search', 'search', 'Search Index', 5, 2, slow(250)],
+    ['cart-store', 'cache', 'Cart Store', 5, 3],
+    ['inventory', 'sqlDb', 'Inventory DB', 5, 4, slow(800)],
+    ['payments', 'paymentGateway', 'Payment Gateway', 5, 5, slow(400)],
+    ['order-queue', 'queue', 'Order Queue', 5, 6],
+    ['warehouse', 'worker', 'Warehouse Jobs', 6, 6],
+  ],
+  [
+    ['users', 'cdn', 0.3], ['users', 'gateway', 0.7], ['cdn', 'assets'], ['gateway', 'limiter'], ['limiter', 'lb'],
+    ['lb', 'catalog', 0.4], ['lb', 'search-service', 0.3], ['lb', 'cart', 0.15], ['lb', 'orders', 0.15],
+    ['catalog', 'product-cache'], ['product-cache', 'product-db'], ['search-service', 'search'], ['cart', 'cart-store'],
+    ['orders', 'inventory', 0.5], ['orders', 'payments', 0.25], ['orders', 'order-queue', 0.25], ['order-queue', 'warehouse'],
+  ],
+);
+
+const navigation = graph(
+  [
+    ['users', 'users', 'Drivers', 0, 2],
+    ['cdn', 'cdn', 'Map Tile CDN', 1, 0],
+    ['tiles', 'objectStore', 'Map Tiles', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['places', 'appService', 'Places Service', 3, 1, slow(250)],
+    ['routing', 'appService', 'Routing Service', 3, 2, slow(150, 'zone-a')],
+    ['ingest', 'appService', 'Location Ingest', 3, 3, slow(300)],
+    ['places-index', 'search', 'Places Index', 4, 1, slow(300)],
+    ['route-cache', 'cache', 'Route Cache', 4, 2],
+    ['road-graph', 'nosqlDb', 'Road Graph', 5, 2],
+    ['pings', 'stream', 'GPS Pings', 4, 3],
+    ['traffic-builder', 'worker', 'Traffic Builder', 5, 3],
+  ],
+  [
+    ['users', 'cdn', 0.4], ['users', 'gateway', 0.6], ['cdn', 'tiles'], ['gateway', 'lb'],
+    ['lb', 'places', 0.25], ['lb', 'routing', 0.35], ['lb', 'ingest', 0.4],
+    ['places', 'places-index'], ['routing', 'route-cache'], ['route-cache', 'road-graph'],
+    ['ingest', 'pings'], ['pings', 'traffic-builder'], ['traffic-builder', 'road-graph'],
+  ],
+);
+
+const codeHost = graph(
+  [
+    ['users', 'users', 'Developers', 0, 2],
+    ['cdn', 'cdn', 'Release CDN', 1, 0],
+    ['releases', 'objectStore', 'Release Files', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['limiter', 'rateLimiter', 'Rate Limiter', 2, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 3, 2],
+    ['web', 'appService', 'Web App', 4, 1, slow(250)],
+    ['git', 'appService', 'Git Service', 4, 3, slow(250, 'zone-a')],
+    ['page-cache', 'cache', 'Page Cache', 5, 1],
+    ['metadata-db', 'sqlDb', 'Metadata DB', 6, 1],
+    ['code-search', 'search', 'Code Search', 5, 0, slow(300)],
+    ['repos', 'objectStore', 'Repositories', 5, 2],
+    ['job-queue', 'queue', 'Job Queue', 5, 3],
+    ['runners', 'worker', 'CI Runners', 6, 3],
+    ['webhooks', 'notifier', 'Checks and Webhooks', 7, 3],
+  ],
+  [
+    ['users', 'cdn', 0.1], ['users', 'gateway', 0.9], ['cdn', 'releases'], ['gateway', 'limiter'], ['limiter', 'lb'],
+    ['lb', 'web', 0.6], ['lb', 'git', 0.4], ['web', 'page-cache'], ['page-cache', 'metadata-db'],
+    ['web', 'code-search', 0.15], ['git', 'repos'], ['git', 'job-queue', 0.2], ['job-queue', 'runners'], ['runners', 'webhooks'],
+  ],
+);
+
+const shortVideo = graph(
+  [
+    ['users', 'users', 'Viewers', 0, 2],
+    ['cdn', 'cdn', 'Video CDN', 1, 0],
+    ['videos', 'objectStore', 'Video Storage', 2, 0],
+    ['gateway', 'gateway', 'API Gateway', 1, 2],
+    ['lb', 'loadBalancer', 'Load Balancer', 2, 2],
+    ['feed-service', 'appService', 'Feed Service', 3, 1, slow(250, 'zone-a')],
+    ['activity', 'appService', 'Activity Service', 3, 2, slow(300)],
+    ['uploads', 'appService', 'Upload Service', 3, 3, slow(150)],
+    ['feed-cache', 'cache', 'Ready Feeds', 4, 1],
+    ['video-db', 'nosqlDb', 'Video DB', 5, 1],
+    ['signals', 'stream', 'Watch Signals', 4, 2],
+    ['recommender', 'worker', 'Recommender', 5, 2],
+    ['upload-queue', 'queue', 'Upload Queue', 4, 3],
+    ['transcoder', 'worker', 'Transcoder', 5, 3],
+  ],
+  [
+    ['users', 'cdn', 0.6], ['users', 'gateway', 0.4], ['cdn', 'videos'], ['gateway', 'lb'],
+    ['lb', 'feed-service', 0.6], ['lb', 'activity', 0.3], ['lb', 'uploads', 0.1],
+    ['feed-service', 'feed-cache'], ['feed-cache', 'video-db'], ['activity', 'signals'], ['signals', 'recommender'],
+    ['recommender', 'feed-cache'], ['uploads', 'upload-queue'], ['upload-queue', 'transcoder'], ['transcoder', 'videos'],
+  ],
+);
+
 const SHOP_NOTES = [
   'Browsing is read-heavy and cacheable. Checkout is write-heavy and is not.',
   'The cart and checkout share a zone here, so one zone failure takes both.',
@@ -343,12 +669,12 @@ export const PRESETS: SeedPreset[] = [
     rides({ ride: 'Trip Service', matching: 'Matching Workers' })),
   preset('ola', 'Ola style ride hailing', 'Booking, driver matching and fares.', RIDE_NOTES,
     rides({ ride: 'Booking Service', matching: 'Cab Matching' })),
-  preset('payments', 'Payments system', 'Accept a payment, record it once, send a receipt.', [
+  preset('payments', 'Razorpay style payments', 'Accept a payment, record it once, send a receipt.', [
     'The rate limiter rejects excess traffic before it reaches anything fragile.',
     'The circuit breaker stops calling a failing bank, so your own service stays healthy.',
     'Every payment is written to the ledger, so the database decides how far this scales.',
   ], payments),
-  preset('streaming', 'Video streaming', 'Watch video and browse the catalog.', [
+  preset('streaming', 'YouTube style video streaming', 'Watch video and browse the catalog.', [
     'Video bytes come from a CDN and never touch your services.',
     'Watch history is recorded through a stream so playback never waits for it.',
   ], streaming),
@@ -363,4 +689,69 @@ export const PRESETS: SeedPreset[] = [
   preset('instagram', 'Instagram style photo sharing', 'Upload photos, process them and serve the feed.', PHOTO_NOTES, photos),
   preset('airbnb', 'Airbnb style stay booking', 'Search stays, check availability and book.', STAY_NOTES, stays),
   preset('bookmyshow', 'BookMyShow style ticketing', 'Hold seats, pay and get tickets during a rush.', TICKET_NOTES, tickets),
+  preset('netflix', 'Netflix style movie streaming', 'Browse titles, get recommendations and press play.', [
+    'The films themselves come from a CDN, so your services only handle choosing and tracking.',
+    'Recommendations are built ahead of time from watch events and read from a cache.',
+    'If recommendations fail, people should still be able to play something.',
+  ], movies),
+  preset('spotify', 'Spotify style music streaming', 'Search songs, open playlists and keep listening.', [
+    'Songs are served from a CDN close to the listener.',
+    'Search has its own index, so a playlist database problem does not stop people finding music.',
+    'Every play goes into a stream, and charts are counted later.',
+  ], music),
+  preset('dropbox', 'Dropbox style file sync', 'Upload files, keep devices in step and search them.', [
+    'File contents go to object storage. The database only holds names, versions and who can see them.',
+    'Indexing happens after the upload through a queue, so uploading never waits for search.',
+    'Every device asks what changed, which makes metadata the busiest part.',
+  ], files),
+  preset('discord', 'Discord style community chat', 'Servers, channels and messages delivered to everyone online.', [
+    'People stay connected through a gateway so messages can be pushed to them.',
+    'One message in a large server becomes thousands of deliveries behind the queue.',
+    'Member lists are read constantly, so a cache protects the database.',
+  ], community),
+  preset('googlepay', 'Google Pay style UPI payments', 'Send money through a bank network and check your history.', [
+    'The bank network belongs to someone else. A circuit breaker stops you piling up requests when it fails.',
+    'Money is recorded once in the ledger, so that database decides how far this scales.',
+    'Rewards and messages happen afterwards, through a stream, so a payment never waits for them.',
+  ], upi),
+  preset('zoom', 'Zoom style video meetings', 'Join a meeting, stay connected and record it.', [
+    'Joining is a burst: whole companies start meetings on the hour.',
+    'A lost zone drops every call relayed there, so calls need somewhere else to go.',
+    'Recordings are processed later by workers, away from the live call.',
+  ], meetings),
+  preset('chatgpt', 'ChatGPT style AI assistant', 'Send prompts, get answers and keep your chat history.', [
+    'Model servers run on costly GPUs, so they are the first thing to run out.',
+    'A rate limiter turns people away early, which is kinder than making everyone wait.',
+    'Safety checks and history are kept off the slow path where they can be.',
+  ], assistant),
+  preset('claude', 'Claude style AI agent', 'Chat, attach files and let the model use tools.', [
+    'A prompt cache saves reading the same long conversation again and again.',
+    'Tools such as running code take far longer than a normal request, so they wait in a queue.',
+    'Usage is counted afterwards through a stream, so billing never slows an answer.',
+  ], agent),
+  preset('figma', 'Figma style design collaboration', 'Edit one design together and see each other live.', [
+    'Everyone in a file talks to the same live servers, so those carry most of the traffic.',
+    'Changes are kept in memory first and written to a log, then saved as snapshots.',
+    'Opening a file and editing it are separate paths, so one can fail without the other.',
+  ], multiplayer),
+  preset('flipkart', 'Flipkart style big sale', 'Browse, search, add to cart and order during a sale.', [
+    'A sale is a spike that arrives in seconds. The limiter makes people wait instead of crashing the shop.',
+    'Stock must be exact, so the inventory database decides how many orders you can take.',
+    'Browsing and carts live in caches so they stay fast when ordering is busy.',
+  ], bigSale),
+  preset('googlemaps', 'Google Maps style navigation', 'Load map tiles, find places and get a route.', [
+    'Map tiles hardly change, so a CDN serves them.',
+    'Working out a route is expensive, so popular routes are cached.',
+    'Phones send their position all the time, and that stream is turned into traffic conditions later.',
+  ], navigation),
+  preset('github', 'GitHub style code hosting', 'Push code, browse repositories and run checks.', [
+    'Code is stored as objects. The database holds issues, pull requests and who may see them.',
+    'A push starts checks that run for minutes, so they queue for a pool of runners.',
+    'A busy queue delays checks but should never block a push.',
+  ], codeHost),
+  preset('tiktok', 'TikTok style short video', 'Scroll an endless feed, react and upload clips.', [
+    'The next videos are chosen ahead of time and kept ready, so scrolling never waits.',
+    'Every watch and like is a signal that changes what you see next.',
+    'Uploads are processed by workers before anyone can watch them.',
+  ], shortVideo),
 ];

@@ -3,6 +3,10 @@
 The website and the API share one version number. To release: raise it in both repositories
 (`npm version patch --no-git-tag-version`, or `minor` for new features), add a section here, and push.
 
+## 1.2.0 (2026-12-26)
+
+- Thirteen more preset architectures and their scenarios in the catalogue.
+
 ## 1.1.1 (2026-12-25)
 
 - No API changes; released together with the website.
