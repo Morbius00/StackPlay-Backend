@@ -80,3 +80,16 @@ Generate a secret with:
 ```bash
 node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
 ```
+
+## Licence
+
+Copyright (C) 2026 [Raj Saha](https://github.com/Morbius00).
+
+StackPlay is open source under the [GNU AGPL-3.0](LICENSE), with the additional terms in [NOTICE](NOTICE). In short:
+
+- You may use, study, change and share the code.
+- You must keep the copyright notice and credit the original author. You may not present it as your own work.
+- If you share a modified version, or run one as a website or service, you must publish its source code under the same licence.
+- The StackPlay name, logo and the Stacky mascot are not included. Use your own.
+
+This summary is not the licence; [LICENSE](LICENSE) and [NOTICE](NOTICE) are.

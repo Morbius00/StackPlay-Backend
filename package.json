@@ -1,6 +1,6 @@
 {
   "name": "stackplay-backend",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "Stackplay backend API (Express + TypeScript + PostgreSQL)",
   "scripts": {
     "dev": "tsx watch src/server.ts",
@@ -15,8 +15,8 @@
     "insights": "tsx src/db/cli.ts insights"
   },
   "keywords": [],
-  "author": "",
-  "license": "UNLICENSED",
+  "author": "Raj Saha (https://github.com/Morbius00)",
+  "license": "AGPL-3.0-only",
   "dependencies": {
     "@electric-sql/pglite": "^0.6.4",
     "cors": "^2.8.6",

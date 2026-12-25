@@ -1,0 +1,29 @@
+StackPlay
+Copyright (C) 2026 Raj Saha (https://github.com/Morbius00)
+
+This program is free software: you can redistribute it and/or modify it under the terms of the
+GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
+It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. The full licence is in
+the LICENSE file.
+
+Additional terms under section 7 of the licence
+-----------------------------------------------
+1. Keep the credit (section 7(b)). Every copy and modified version must keep this file, the
+   copyright notices, and, where it has a user interface, a visible credit reading
+   "Based on StackPlay by Raj Saha" with a link to https://github.com/Morbius00/StackPlay-Backend
+   in the page footer or an equivalent "About" place. The original StackPlay shows its own
+   copyright line there instead.
+2. Do not misrepresent the origin (section 7(c)). You may not claim that you wrote the original
+   work, and a modified version must be clearly marked as changed and different from the original.
+3. No endorsement (section 7(d)). The author's name may not be used to promote a modified version
+   or a separate deployment without written permission.
+
+4. Name, logo and mascot (section 7(e)). This licence gives no rights to the name "StackPlay" /
+   "Stackplay", the Stackplay logo, or the mascot "Stacky" and its artwork. A modified version or a
+   separate deployment must use its own name, logo and mascot, apart from the attribution above.
+
+Third-party material
+--------------------
+Company names belong to their owners and are used only to describe simplified teaching models.
+Stackplay is not affiliated with or endorsed by any of those companies.
