@@ -7,7 +7,7 @@
 | `DATABASE_URL` | Copy from your `.env`. It must be Supabase's **Session pooler** address (`...pooler.supabase.com:5432`), ending `?sslmode=verify-full&sslrootcert=certs/supabase.crt`. The direct `db.*.supabase.co` address is IPv6 only and Render cannot reach it. |
 | `REDIS_URL` | Copy from your `.env`. |
 | `AI_API_KEY` | Copy from your `.env`. |
-| `RESEND_API_KEY` | Sign up at https://resend.com **with the address that should receive messages**, then API Keys > Create. |
+| `BREVO_API_KEY` | Sign up at https://www.brevo.com (free), verify `CONTACT_TO` under Senders, then create a key under SMTP & API > API Keys. Under Security > Authorised IPs, do not block unknown addresses: Render's change. |
 | `CONTACT_TO` | That same address. |
 | `CORS_ORIGIN` | Your Vercel address. If you do not know it yet, enter `http://localhost:5173` and change it in step 3. |
 
@@ -18,7 +18,7 @@
 3. Enter the values above and apply.
 4. When it is live, open `https://<your-service>.onrender.com/health`. It should show `{"status":"ok"}`.
 
-The log should say `Contact form: on, through Resend (HTTPS)`.
+The log should say `Contact form: on, through Brevo (HTTPS)`.
 
 ## 3. Vercel
 
@@ -41,4 +41,13 @@ The check also queries the database, so Supabase sees activity and is less likel
 | --- | --- |
 | Deploy fails with `ENETUNREACH` | `DATABASE_URL` is the direct address. Use the Session pooler. |
 | The site says the server is unreachable | `VITE_API_URL` is wrong, or `CORS_ORIGIN` is not the exact address in the browser. Redeploy Vercel after changing `VITE_API_URL`. |
-| Contact form says it could not be sent | Read the Render log. With Resend's free sender, `CONTACT_TO` must be your Resend account address. |
+| Contact form says it could not be sent | Read the Render log. With Brevo, the sender address must be verified. With Resend and no domain, only your own address receives mail. |
+
+## Deploying after the first time
+
+Push to `main`. GitHub runs the checks in each repository (`.github/workflows/ci.yml`).
+
+- **Render** deploys the API once those checks pass. Confirm it under the service's Settings > Build & Deploy > Auto-Deploy: "After CI Checks Pass".
+- **Vercel** deploys the website by itself and runs the tests before building, so a failing test leaves the old site up.
+
+If a change touches `src/shared/`, push both repositories together. If it adds a file under `drizzle/`, run `npm run db:migrate` first.

@@ -1,10 +1,10 @@
-import { and, asc, count, eq, inArray } from 'drizzle-orm';
+import { and, asc, count, eq, gt, inArray } from 'drizzle-orm';
 import { Router } from 'express';
 import { z } from 'zod';
 import { LIMITS } from '../../config/limits.js';
 import type { Context } from '../../context.js';
 import {
-  architectures, architectureVersions, coachMessages, coachThreads, folders, scenarios, sessions, simulationRuns, userAvatars, users,
+  architectures, architectureVersions, coachMessages, coachThreads, folders, passwordResets, scenarios, sessions, simulationRuns, userAvatars, users,
 } from '../../db/schema.js';
 import { hashPassword, hashToken, newToken, verifyPassword } from '../../lib/crypto.js';
 import { AppError, conflict, unauthorized } from '../../lib/errors.js';
@@ -13,6 +13,8 @@ import { requireUser, userOf } from '../../middleware/auth.js';
 import { consume, rateLimit } from '../../middleware/rateLimit.js';
 import { nameField } from '../../shared/graph.js';
 import { asLists, onboardingBody } from '../../shared/onboarding.js';
+import { explainMailError } from '../contact/mailer.js';
+import { passwordChangedMail, passwordResetMail } from '../mail/templates.js';
 import { avatarBody, readImage } from './avatar.js';
 
 const email = z.string().trim().toLowerCase().pipe(z.email().max(254));
@@ -23,6 +25,7 @@ const signupBody = z.object({
 });
 const loginBody = z.object({ email, password: z.string().min(1).max(128) });
 const passwordBody = z.object({ password: z.string().min(1).max(128) });
+const resetBody = z.object({ token: z.string().min(20).max(200), password: signupBody.shape.password });
 
 type UserRow = Pick<typeof users.$inferSelect, 'id' | 'email' | 'displayName' | 'avatarUrl' | 'createdAt' | 'deletionRequestedAt' | 'onboardedAt'>;
 
@@ -65,6 +68,54 @@ export function authRoutes(ctx: Context): Router {
     const ok = await verifyPassword(body.password, user?.passwordHash ?? (await decoy));
     if (!user || !ok) throw unauthorized('Email or password is incorrect.');
     res.json({ user: userDto(user), ...(await startSession(user.id)) });
+  });
+
+  router.post('/forgot-password', rateLimit(ctx, 'forgot-ip', LIMITS.rate.forgotIp), async (req, res) => {
+    const body = bodyOf(req, z.object({ email }));
+    const { mailer, env } = ctx;
+    if (!mailer) throw new AppError(501, 'email_unavailable', 'Password reset by email is not set up yet.');
+    await consume(ctx, res, `forgot:${body.email}`, LIMITS.rate.forgotEmail);
+    // The same answer, in about the same time, whether or not there is such an account.
+    res.status(204).end();
+    try {
+      const [user] = await ctx.db.select().from(users).where(eq(users.email, body.email));
+      if (!user) return;
+      const token = newToken();
+      await ctx.db.delete(passwordResets).where(eq(passwordResets.userId, user.id));
+      await ctx.db.insert(passwordResets).values({
+        userId: user.id,
+        tokenHash: hashToken(token, env.AUTH_SECRET),
+        expiresAt: new Date(Date.now() + LIMITS.passwordResetMinutes * 60_000),
+      });
+      // After "#", so the token is not written to any server's access log.
+      const url = `${env.APP_URL}/reset-password#${token}`;
+      await mailer.send({ to: user.email, ...passwordResetMail(env.APP_URL, user.displayName, url, LIMITS.passwordResetMinutes) });
+    } catch (err) {
+      ctx.log?.error(`password reset mail: ${explainMailError(err)}`);
+    }
+  });
+
+  router.post('/reset-password', perIp, async (req, res) => {
+    const body = bodyOf(req, resetBody);
+    const passwordHash = await hashPassword(body.password);
+    const user = await ctx.db.transaction(async (tx) => {
+      // Deleting is what claims the link, so two requests cannot both use it.
+      const [claim] = await tx
+        .delete(passwordResets)
+        .where(and(eq(passwordResets.tokenHash, hashToken(body.token, ctx.env.AUTH_SECRET)), gt(passwordResets.expiresAt, new Date())))
+        .returning();
+      if (!claim) return null;
+      const [updated] = await tx.update(users).set({ passwordHash }).where(eq(users.id, claim.userId)).returning();
+      await tx.delete(sessions).where(eq(sessions.userId, claim.userId));
+      return updated!;
+    });
+    if (!user) throw new AppError(400, 'reset_link_invalid', 'This link has expired or was already used. Ask for a new one.');
+    // Failed sign-ins before the reset should not keep the owner out after it.
+    await ctx.kv.del(`rl:auth-email:${user.email}`);
+    res.status(204).end();
+    ctx.mailer
+      ?.send({ to: user.email, ...passwordChangedMail(ctx.env.APP_URL, user.displayName) })
+      .catch((err) => ctx.log?.warn(`password changed mail: ${explainMailError(err)}`));
   });
 
   router.post('/logout', requireUser(ctx), async (req, res) => {

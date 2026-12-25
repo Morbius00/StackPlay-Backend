@@ -69,6 +69,8 @@ export const graphNodeSchema = z.object({
   label: textField(80),
   position: z.object({ x: z.number().finite(), y: z.number().finite() }),
   zone: idString.optional(),
+  /** A name shared by nodes drawn inside one frame. It only organises; the simulation ignores it. */
+  group: textField(40).optional(),
   config: nodeConfigSchema,
 });
 export type GraphNode = z.infer<typeof graphNodeSchema>;

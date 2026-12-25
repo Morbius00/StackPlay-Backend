@@ -61,6 +61,7 @@ const server = app.listen(env.PORT, (error) => {
       () => logger.info(`Contact form: on, through ${mailer.via}`),
       (err) => logger.warn(`Contact form: ${explainMailError(err)}`),
     );
+  if (mailer?.via.startsWith('Resend') && !env.CONTACT_FROM) logger.warn('Email: without a domain Resend delivers only to you, so other people get no password reset. Set BREVO_API_KEY.');
   if (mailer?.verify && process.env.RENDER) logger.warn("Contact form: Render's free plan blocks SMTP. Set RESEND_API_KEY.");
 });
 ctx.rooms!.attach(server);

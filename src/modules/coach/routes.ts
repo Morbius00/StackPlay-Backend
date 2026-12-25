@@ -4,14 +4,15 @@ import { z } from 'zod';
 import { LIMITS } from '../../config/limits.js';
 import type { Context } from '../../context.js';
 import { coachMessages, coachThreads, simulationRuns } from '../../db/schema.js';
-import { badRequest, limitReached, notFound } from '../../lib/errors.js';
+import { AppError, badRequest, limitReached, notFound } from '../../lib/errors.js';
 import { bodyOf, idParam } from '../../lib/http.js';
 import { requireUser, userOf } from '../../middleware/auth.js';
 import { rateLimit } from '../../middleware/rateLimit.js';
 import { nameField, textField } from '../../shared/graph.js';
 import { getEditable } from '../architectures/access.js';
 import { rulesReply } from './fallback.js';
-import { analyse, followUp, quota } from './service.js';
+import { BUILD_PROMPT, buildBodySchema, readPlan } from './build.js';
+import { analyse, followUp, quota, withQuota } from './service.js';
 import { analysisSchema, coachContextSchema, type CoachContext } from './types.js';
 
 const analyzeBody = z.object({ context: coachContextSchema });
@@ -57,6 +58,30 @@ export function coachRoutes(ctx: Context): Router {
     const me = userOf(req).id;
     const { source, analysis } = await analyse(ctx, res, me, context);
     res.json({ source, analysis, quota: await quota(ctx, me) });
+  });
+
+  router.post('/coach/build', perIp, json, auth, async (req, res) => {
+    const body = bodyOf(req, buildBodySchema);
+    const me = userOf(req).id;
+    const ai = ctx.ai;
+    if (!ai) throw new AppError(501, 'ai_unavailable', 'Stacky cannot design yet: no AI key is set up on the server.');
+    const plan = await withQuota(ctx, res, me, async () => {
+      try {
+        const ask = () => ai.complete(BUILD_PROMPT, [{ role: 'user', content: JSON.stringify({ request: body.prompt, canvas: body.graph }) }], { json: true, timeoutMs: LIMITS.coach.buildTimeoutMs });
+        // Free models are often busy for a moment, so a busy answer gets one more go.
+        const text = await ask().catch(async (error) => {
+          if (!/returned (429|500|503)/.test(String(error?.message))) throw error;
+          await new Promise((r) => setTimeout(r, 2000));
+          return ask();
+        });
+        return readPlan(text, body.graph);
+      } catch (error) {
+        // Throwing here hands the message back to today's allowance.
+        ctx.log?.warn(`Stacky build: the ${ctx.env.AI_PROVIDER} call failed. ${error instanceof Error ? error.message : error}`);
+        throw new AppError(503, 'ai_failed', 'Stacky could not come up with a design this time. Please try again.');
+      }
+    });
+    res.json({ ...plan, quota: await quota(ctx, me) });
   });
 
   router.get('/architectures/:id/coach/threads', auth, async (req, res) => {

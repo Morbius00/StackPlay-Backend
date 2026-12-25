@@ -25,7 +25,7 @@ export async function quota(ctx: Context, userId: string) {
 }
 
 /** Takes one message from today's allowance, and gives it back if the call fails. */
-async function withQuota<T>(ctx: Context, res: Response, userId: string, run: () => Promise<T>): Promise<T> {
+export async function withQuota<T>(ctx: Context, res: Response, userId: string, run: () => Promise<T>): Promise<T> {
   const key = quotaKey(userId);
   const { resetsAt, ttl } = quotaWindow();
   const { count } = await ctx.kv.incr(key, ttl);

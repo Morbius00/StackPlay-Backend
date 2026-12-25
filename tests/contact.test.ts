@@ -35,7 +35,9 @@ describe('contact form', () => {
     const { sent, mailer } = fakeMailer();
     const { guest } = await start(mailer);
     await guest.post('/contact').send(hello).expect(204);
-    expect(sent).toHaveLength(1);
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject({ to: hello.email, subject: 'We received your message' });
+    expect(sent[1]!.html).not.toContain(hello.message);
     expect(sent[0]).toMatchObject({ replyTo: hello.email, subject: `Stackplay: a message from ${hello.email}` });
     expect(sent[0]!.text).toContain(hello.message);
   });
@@ -65,7 +67,7 @@ describe('contact form', () => {
     const res = await guest.post('/contact').send(hello);
     expect(res.status).toBe(429);
     expect(res.headers['retry-after']).toBeDefined();
-    expect(sent).toHaveLength(5);
+    expect(sent).toHaveLength(10);
   });
 
   it('says so when the mail server refuses, without leaking why', async () => {
@@ -97,10 +99,10 @@ describe('contact form', () => {
       return new Response(JSON.stringify({ message: 'nope' }), { status });
     });
     const mailer = createMailer(loadEnv({ NODE_ENV: 'test', RESEND_API_KEY: 're_test', CONTACT_TO: 'me@example.com' }))!;
-    await mailer.send({ replyTo: hello.email, subject: 's', text: 't' });
+    await mailer.send({ to: 'me@example.com', replyTo: hello.email, subject: 's', text: 't', html: 'h' });
     expect(calls[0]).toMatchObject({ url: 'https://api.resend.com/emails', body: { to: ['me@example.com'], reply_to: hello.email } });
     status = 403;
-    await expect(mailer.send({ replyTo: hello.email, subject: 's', text: 't' })).rejects.toMatchObject({ responseCode: 403 });
+    await expect(mailer.send({ to: 'me@example.com', subject: 's', text: 't', html: 'h' })).rejects.toMatchObject({ responseCode: 403 });
     vi.unstubAllGlobals();
   });
 });

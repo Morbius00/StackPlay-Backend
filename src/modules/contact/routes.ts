@@ -5,6 +5,7 @@ import type { Context } from '../../context.js';
 import { AppError } from '../../lib/errors.js';
 import { bodyOf } from '../../lib/http.js';
 import { consume } from '../../middleware/rateLimit.js';
+import { contactMail, contactReceiptMail } from '../mail/templates.js';
 import { explainMailError } from './mailer.js';
 
 const contact = z.object({
@@ -14,7 +15,7 @@ const contact = z.object({
   extra: z.string().max(500).optional(),
 });
 
-/** Public: the landing page form. It only ever writes to the owner's own address. */
+/** Public: the landing page form. What is typed goes to the owner only. */
 export function contactRoutes(ctx: Context) {
   const router = Router();
   router.post('/', async (req, res) => {
@@ -26,15 +27,13 @@ export function contactRoutes(ctx: Context) {
     await consume(ctx, res, `contact:${req.ip}`, LIMITS.rate.contactIp);
     await consume(ctx, res, 'contact:all', LIMITS.rate.contactAll);
     try {
-      await ctx.mailer.send({
-        replyTo: input.email,
-        subject: `Stackplay: a message from ${input.email}`,
-        text: `From: ${input.email}\n\n${input.message}\n`,
-      });
+      await ctx.mailer.send({ to: ctx.env.CONTACT_TO, replyTo: input.email, ...contactMail(ctx.env.APP_URL, input.email, input.message) });
     } catch (err) {
       ctx.log?.error(`contact form: ${explainMailError(err)}`);
       throw new AppError(500, 'mail_failed', 'Your message could not be sent. Please try again in a few minutes.');
     }
+    // A courtesy to the visitor. The message has arrived either way.
+    ctx.mailer.send({ to: input.email, ...contactReceiptMail(ctx.env.APP_URL) }).catch((err) => ctx.log?.warn(`contact receipt: ${explainMailError(err)}`));
     res.status(204).end();
   });
   return router;

@@ -47,6 +47,14 @@ export const sessions = pgTable('sessions', {
   createdAt: createdAt(),
 }, (t) => [index('sessions_user_idx').on(t.userId)]);
 
+/** A link sent by email to set a new password. Only its hash is kept, and it works once. */
+export const passwordResets = pgTable('password_resets', {
+  tokenHash: text('token_hash').primaryKey(),
+  userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+  expiresAt: time('expires_at').notNull(),
+  createdAt: createdAt(),
+}, (t) => [index('password_resets_user_idx').on(t.userId)]);
+
 export const folders = pgTable('folders', {
   id: id(),
   ownerId: uuid('owner_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
@@ -59,7 +67,7 @@ export const folders = pgTable('folders', {
   trashBatch: uuid('trash_batch'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-}, (t) => [index('folders_owner_idx').on(t.ownerId)]);
+}, (t) => [index('folders_owner_idx').on(t.ownerId), index('folders_parent_idx').on(t.parentId)]);
 
 /**
  * A place that holds projects, with its own link. Every user has one personal
@@ -112,8 +120,7 @@ export const architectures = pgTable('architectures', {
   updatedAt: updatedAt(),
 }, (t) => [
   index('architectures_owner_idx').on(t.ownerId),
-  index('architectures_slug_idx').on(t.companySlug),
-  index('architectures_public_idx').on(t.isPublic),
+  index('architectures_fork_idx').on(t.forkOf),
   index('architectures_folder_idx').on(t.folderId),
   index('architectures_workspace_idx').on(t.workspaceId),
   uniqueIndex('architectures_preset_slug_uq').on(t.companySlug).where(sql`${t.kind} = 'preset'`),
@@ -166,7 +173,7 @@ export const architectureVersions = pgTable('architecture_versions', {
   source: versionSource('source').notNull(),
   createdBy: uuid('created_by').references(() => users.id, { onDelete: 'set null' }),
   createdAt: createdAt(),
-}, (t) => [uniqueIndex('versions_number_uq').on(t.architectureId, t.versionNumber)]);
+}, (t) => [uniqueIndex('versions_number_uq').on(t.architectureId, t.versionNumber), index('versions_author_idx').on(t.createdBy)]);
 
 export const simulationRuns = pgTable('simulation_runs', {
   id: id(),
@@ -180,7 +187,11 @@ export const simulationRuns = pgTable('simulation_runs', {
   isPinned: boolean('is_pinned').notNull().default(false),
   seq: serial('seq').notNull(),
   createdAt: createdAt(),
-}, (t) => [index('runs_architecture_idx').on(t.architectureId)]);
+}, (t) => [
+  index('runs_architecture_seq_idx').on(t.architectureId, t.seq),
+  index('runs_version_idx').on(t.versionId),
+  index('runs_scenario_idx').on(t.scenarioId),
+]);
 
 export const coachThreads = pgTable('coach_threads', {
   id: id(),
@@ -191,7 +202,11 @@ export const coachThreads = pgTable('coach_threads', {
   /** The compact run summary, re-sent with follow-up questions. */
   context: jsonb('context').$type<Record<string, unknown>>().notNull(),
   createdAt: createdAt(),
-}, (t) => [index('threads_architecture_idx').on(t.architectureId)]);
+}, (t) => [
+  index('threads_architecture_idx').on(t.architectureId),
+  index('threads_user_idx').on(t.userId),
+  index('threads_run_idx').on(t.runId),
+]);
 
 export const coachMessages = pgTable('coach_messages', {
   id: id(),
@@ -201,4 +216,4 @@ export const coachMessages = pgTable('coach_messages', {
   summaryHash: text('summary_hash'),
   seq: serial('seq').notNull(),
   createdAt: createdAt(),
-}, (t) => [index('messages_thread_idx').on(t.threadId), index('messages_hash_idx').on(t.summaryHash)]);
+}, (t) => [index('messages_thread_seq_idx').on(t.threadId, t.seq), index('messages_hash_idx').on(t.summaryHash)]);

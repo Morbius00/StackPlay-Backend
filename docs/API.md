@@ -33,6 +33,8 @@ Base path: `/api/v1`. Bodies and responses are JSON. Send `Authorization: Bearer
 | --- | --- | --- | --- |
 | `POST /auth/signup` | - | `{email,password,displayName}` | `{user,token,expiresAt}` |
 | `POST /auth/login` | - | `{email,password}` | `{user,token,expiresAt}` |
+| `POST /auth/forgot-password` | - | `{email}` | 204 whether or not the account exists. Emails a link, valid 30 minutes |
+| `POST /auth/reset-password` | - | `{token,password}` | 204, and every session ends. `400 reset_link_invalid` |
 | `POST /auth/logout` | yes | | 204 |
 | `GET /auth/me` | yes | | `{user}` |
 | `PATCH /auth/me` | yes | `{displayName}` | `{user}` |

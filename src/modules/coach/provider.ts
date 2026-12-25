@@ -7,17 +7,17 @@ export interface ChatMessage {
 }
 
 export interface AiProvider {
-  complete(system: string, messages: ChatMessage[], options: { json: boolean }): Promise<string>;
+  complete(system: string, messages: ChatMessage[], options: { json: boolean; timeoutMs?: number }): Promise<string>;
 }
 
 const DEFAULT_MODEL = { gemini: 'gemini-3.5-flash-lite', groq: 'openai/gpt-oss-20b' } as const;
 
-async function post(url: string, headers: Record<string, string>, body: unknown): Promise<any> {
+async function post(url: string, headers: Record<string, string>, body: unknown, timeoutMs: number = LIMITS.coach.timeoutMs): Promise<any> {
   const response = await fetch(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...headers },
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(LIMITS.coach.timeoutMs),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!response.ok) throw new Error(`AI provider returned ${response.status}: ${(await response.text()).slice(0, 200)}`);
   return response.json();
@@ -35,7 +35,7 @@ export function createProvider(env: Env): AiProvider | null {
 
   if (env.AI_PROVIDER === 'groq') {
     return {
-      async complete(system, messages, { json }) {
+      async complete(system, messages, { json, timeoutMs }) {
         const data = await post(
           'https://api.groq.com/openai/v1/chat/completions',
           { Authorization: `Bearer ${env.AI_API_KEY}` },
@@ -47,6 +47,7 @@ export function createProvider(env: Env): AiProvider | null {
             ],
             ...(json ? { response_format: { type: 'json_object' } } : {}),
           },
+          timeoutMs,
         );
         return need(data?.choices?.[0]?.message?.content);
       },
@@ -54,7 +55,7 @@ export function createProvider(env: Env): AiProvider | null {
   }
 
   return {
-    async complete(system, messages, { json }) {
+    async complete(system, messages, { json, timeoutMs }) {
       const data = await post(
         `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
         { 'x-goog-api-key': env.AI_API_KEY },
@@ -63,6 +64,7 @@ export function createProvider(env: Env): AiProvider | null {
           contents: messages.map((m) => ({ role: m.role === 'coach' ? 'model' : 'user', parts: [{ text: m.content }] })),
           ...(json ? { generationConfig: { responseMimeType: 'application/json' } } : {}),
         },
+        timeoutMs,
       );
       return need(data?.candidates?.[0]?.content?.parts?.map((p: { text?: string }) => p.text ?? '').join(''));
     },

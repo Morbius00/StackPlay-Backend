@@ -22,6 +22,10 @@ const schema = z.object({
   TRUST_PROXY: z.union([z.literal('render'), z.coerce.number().int().min(0)]).default(0),
   /** Sends the contact form over HTTPS instead of SMTP, which Render's free plan blocks. */
   RESEND_API_KEY: z.string().default(''),
+  /** Sends over HTTPS to anyone without a domain of your own. Preferred when set. */
+  BREVO_API_KEY: z.string().default(''),
+  /** The website's address, for links and the logo in emails. Taken from CORS_ORIGIN when blank. */
+  APP_URL: z.string().default(''),
   CONTACT_FROM: z.string().default(''),
   SMTP_HOST: z.string().default(''),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
@@ -44,5 +48,7 @@ export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
     if (env.AUTH_SECRET.length < 32) throw new Error('AUTH_SECRET must be at least 32 characters in production');
   }
   if (!env.AUTH_SECRET) env.AUTH_SECRET = DEV_SECRET;
+  const origins = env.CORS_ORIGIN.split(',');
+  env.APP_URL = (env.APP_URL || origins.find((o) => o.startsWith('https://')) || origins[0]!).replace(/\/+$/, '');
   return env;
 }

@@ -11,6 +11,8 @@ const patchSchema = z.object({
   position: graphNodeSchema.shape.position.optional(),
   /** null takes the node out of its zone. */
   zone: idString.nullable().optional(),
+  /** null takes the node out of its group. */
+  group: graphNodeSchema.shape.group.nullable(),
   /** Only the settings that changed, so two people can tune different ones at once. */
   config: z.record(z.string().max(40), z.unknown()).optional(),
 });
@@ -57,6 +59,7 @@ export function diffOps(from: Graph, to: Graph): Op[] {
     if (old.label !== node.label) set.label = node.label;
     if (!same(old.position, node.position)) set.position = node.position;
     if (old.zone !== node.zone) set.zone = node.zone ?? null;
+    if (old.group !== node.group) set.group = node.group ?? null;
     const before = old.config as Record<string, unknown>;
     const after = node.config as Record<string, unknown>;
     const config = Object.fromEntries(Object.keys(after).filter((k) => !same(before[k], after[k])).map((k) => [k, after[k]]));
@@ -81,12 +84,14 @@ export function applyOps(graph: Graph, ops: Op[]): Graph {
     else if (op.op === 'setNode') {
       const node = nodes.get(op.id);
       if (!node) continue;
-      const { label, position, zone, config } = op.set;
+      const { label, position, zone, group, config } = op.set;
       const next = { ...node };
       if (label !== undefined) next.label = label;
       if (position) next.position = position;
       if (zone === null) delete next.zone;
       else if (zone !== undefined) next.zone = zone;
+      if (group === null || group === '') delete next.group;
+      else if (group !== undefined) next.group = group;
       if (config) {
         const merged = nodeConfigSchema.safeParse({ ...node.config, ...config });
         if (merged.success) next.config = merged.data;

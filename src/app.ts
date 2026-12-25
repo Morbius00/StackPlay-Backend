@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import cors from 'cors';
 import { sql } from 'drizzle-orm';
 import express, { Router, type Express } from 'express';
@@ -26,6 +27,9 @@ import { shareRoutes } from './modules/sharing/routes.js';
 import { trashRoutes } from './modules/trash/routes.js';
 import { workspaceRoutes } from './modules/workspaces/routes.js';
 
+// Read from the package file, which sits one level above both src and dist.
+const { version } = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as { version: string };
+
 export function createApp(ctx: Context, logger?: Logger): Express {
   ctx.rooms ??= createRooms(ctx);
   const app = express();
@@ -48,7 +52,7 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   const health = async (_req: express.Request, res: express.Response) => {
     try {
       await ctx.db.execute(sql`select 1`);
-      res.json({ status: 'ok' });
+      res.json({ status: 'ok', version });
     } catch {
       res.status(503).json({ status: 'database_unavailable' });
     }
@@ -58,7 +62,7 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   const api = Router();
   api.use(rateLimit(ctx, 'global', LIMITS.rate.global));
   // These two routes accept different body sizes, so they parse their own.
-  const ownParser = /^\/(architectures\/import|coach\/(analyze|threads(\/[^/]+\/messages)?))\/?$/i;
+  const ownParser = /^\/(architectures\/import|coach\/(analyze|build|threads(\/[^/]+\/messages)?))\/?$/i;
   const json = express.json({ limit: LIMITS.body.default });
   api.use((req, res, next) => (req.method === 'POST' && ownParser.test(req.path) ? next() : json(req, res, next)));
   api.use(loadUser(ctx));

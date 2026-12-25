@@ -10,6 +10,8 @@ services:
     buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
+    # Deploys a push to main only after the GitHub checks (.github/workflows/ci.yml) pass.
+    autoDeployTrigger: checksPass
     envVars:
       - key: NODE_ENV
         value: production
@@ -30,7 +32,7 @@ services:
       # Your Vercel address, such as https://stackplay.vercel.app
       - key: CORS_ORIGIN
         sync: false
-      - key: RESEND_API_KEY
+      - key: BREVO_API_KEY
         sync: false
       - key: CONTACT_TO
         sync: false

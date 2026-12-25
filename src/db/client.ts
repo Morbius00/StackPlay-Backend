@@ -27,7 +27,8 @@ export async function openDatabase(url: string, pgliteDir = './.data/pglite'): P
     const { migrate } = await import('drizzle-orm/node-postgres/migrator');
     // Supabase's session pooler allows 15, and during a deploy the old and new server both hold some.
     // Without a limit, a request waits for ever when the database cannot be reached.
-    const pool = new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000 });
+    // Opening a connection takes several round trips, so keep them well past the default 10 seconds.
+    const pool = new pg.Pool({ connectionString: url, max: 5, connectionTimeoutMillis: 10_000, idleTimeoutMillis: 15 * 60_000, keepAlive: true });
     // Neon closes idle connections; without a listener that would crash the process.
     pool.on('error', (err) => console.error('database pool error', err.message));
     const db = drizzle(pool, { schema });
