@@ -3,6 +3,11 @@
 The website and the API share one version number. To release: raise it in both repositories
 (`npm version patch --no-git-tag-version`, or `minor` for new features), add a section here, and push.
 
+## 1.4.0 (2026-12-26)
+
+- `POST /visit` counts a browser once a day (migration 0007, table `visits`): a random id, the day and the account if signed in. No address, name or page is kept. Rate limited.
+- Visitor totals are available only on a local development server and in `npm run insights`, never on the live server.
+
 ## 1.3.0 (2026-12-26)
 
 - Crisis mode API: `/crisis` records the incidents a person has solved with their best score and time (migration 0006, table `crisis_solves`).

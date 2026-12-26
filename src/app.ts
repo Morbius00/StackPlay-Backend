@@ -26,6 +26,7 @@ import { createRooms } from './modules/realtime/rooms.js';
 import { scenarioRoutes } from './modules/scenarios/routes.js';
 import { shareRoutes } from './modules/sharing/routes.js';
 import { trashRoutes } from './modules/trash/routes.js';
+import { visitRoutes } from './modules/visits/routes.js';
 import { workspaceRoutes } from './modules/workspaces/routes.js';
 
 // Read from the package file, which sits one level above both src and dist.
@@ -71,6 +72,7 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   api.use('/auth', authRoutes(ctx));
   api.use('/avatars', avatarRoutes(ctx));
   api.use(catalogRoutes(ctx));
+  api.use(visitRoutes(ctx));
   api.use('/architectures', transferRoutes(ctx));
   api.use(historyRoutes(ctx));
   api.use(coachRoutes(ctx));

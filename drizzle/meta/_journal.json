@@ -50,6 +50,13 @@
       "when": 1798296314675,
       "tag": "0006_empty_songbird",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798307994142,
+      "tag": "0007_abnormal_spitfire",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "name": "stackplay-backend",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Stackplay backend API (Express + TypeScript + PostgreSQL)",
   "scripts": {
     "dev": "tsx watch src/server.ts",

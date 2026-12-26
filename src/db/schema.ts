@@ -1,6 +1,6 @@
 import { sql } from 'drizzle-orm';
 import {
-  type AnyPgColumn, boolean, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text,
+  type AnyPgColumn, boolean, date, index, integer, jsonb, pgEnum, pgTable, primaryKey, serial, text,
   timestamp, uniqueIndex, uuid,
 } from 'drizzle-orm/pg-core';
 import type { Graph, NodeConfig } from '../shared/graph.js';
@@ -50,6 +50,19 @@ export const crisisSolves = pgTable(
     solvedAt: createdAt(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.caseId] })],
+);
+
+/** One row per browser per day, for counting visitors. No address, name or page is kept. */
+export const visits = pgTable(
+  'visits',
+  {
+    day: date('day').notNull(),
+    /** A random id the browser made up for itself. */
+    visitorId: uuid('visitor_id').notNull(),
+    /** Set once that browser was signed in that day. */
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.visitorId] })],
 );
 
 export const sessions = pgTable('sessions', {

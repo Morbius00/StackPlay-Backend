@@ -29,6 +29,7 @@ export const LIMITS = {
     forgotEmail: [3, 60 * 60],
     coachIp: [30, 60],
     share: [60, 60],
+    visit: [30, 60],
     contactIp: [5, 10 * 60],
     /** Everyone together, so a flood cannot fill the inbox or use up the mail account's daily allowance. */
     contactAll: [50, 86_400],

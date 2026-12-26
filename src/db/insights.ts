@@ -1,6 +1,7 @@
 import { count, isNotNull } from 'drizzle-orm';
 import { asLists } from '../shared/onboarding.js';
 import type { Database } from './client.js';
+import { statsReport } from '../modules/visits/routes.js';
 import { users } from './schema.js';
 
 /** Who is using Stackplay, and why. Totals only: no names or addresses. */
@@ -8,7 +9,8 @@ export async function insightsReport(db: Database['db']): Promise<string> {
   const [totals] = await db
     .select({ all: count(), answered: count(users.onboarding), asked: count(users.onboardedAt) })
     .from(users);
-  const lines = [`${totals!.all} accounts: ${totals!.answered} answered, ${totals!.asked - totals!.answered} skipped, ${totals!.all - totals!.asked} not asked yet`];
+  const seen = await statsReport(db);
+  const lines = [`${seen.visitors} visitors, ${seen.signedInVisitors} of them signed in`, `${totals!.all} accounts: ${totals!.answered} answered, ${totals!.asked - totals!.answered} skipped, ${totals!.all - totals!.asked} not asked yet`];
   const rows = await db.select({ answers: users.onboarding }).from(users).where(isNotNull(users.onboarding));
   for (const question of ['role', 'purpose', 'experience', 'interest'] as const) {
     const tally = new Map<string, number>();
