@@ -19,6 +19,7 @@ import { authRoutes } from './modules/auth/routes.js';
 import { catalogRoutes } from './modules/catalog/routes.js';
 import { coachRoutes } from './modules/coach/routes.js';
 import { contactRoutes } from './modules/contact/routes.js';
+import { crisisRoutes } from './modules/crisis/routes.js';
 import { folderRoutes } from './modules/folders/routes.js';
 import { historyRoutes } from './modules/history/routes.js';
 import { createRooms } from './modules/realtime/rooms.js';
@@ -80,6 +81,7 @@ export function createApp(ctx: Context, logger?: Logger): Express {
   api.use('/scenarios', scenarioRoutes(ctx));
   api.use('/s', shareRoutes(ctx));
   api.use('/contact', contactRoutes(ctx));
+  api.use('/crisis', crisisRoutes(ctx));
 
   app.use('/api/v1', api);
   app.use(() => {

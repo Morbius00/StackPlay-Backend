@@ -12,7 +12,7 @@ import { nameField, textField } from '../../shared/graph.js';
 import { getEditable } from '../architectures/access.js';
 import { rulesReply } from './fallback.js';
 import { BUILD_PROMPT, buildBodySchema, readPlan } from './build.js';
-import { analyse, followUp, quota, withQuota } from './service.js';
+import { analyse, ask, followUp, quota, withQuota } from './service.js';
 import { analysisSchema, coachContextSchema, type CoachContext } from './types.js';
 
 const analyzeBody = z.object({ context: coachContextSchema });
@@ -25,6 +25,8 @@ const threadBody = z.object({
   useAi: z.boolean().default(true),
 });
 const messageBody = z.object({ question: textField(500).refine((q) => q.length > 0, 'cannot be empty') });
+/** A question from the crisis room: what is going on, in words, and what the player wants to know. Nothing is stored. */
+const askBody = z.object({ situation: textField(3000), question: messageBody.shape.question });
 
 const messageDto = (m: typeof coachMessages.$inferSelect) => ({
   id: m.id, role: m.role, createdAt: m.createdAt,
@@ -58,6 +60,13 @@ export function coachRoutes(ctx: Context): Router {
     const me = userOf(req).id;
     const { source, analysis } = await analyse(ctx, res, me, context);
     res.json({ source, analysis, quota: await quota(ctx, me) });
+  });
+
+  router.post('/coach/ask', perIp, json, auth, async (req, res) => {
+    const { situation, question } = bodyOf(req, askBody);
+    const me = userOf(req).id;
+    const reply = await ask(ctx, res, me, situation, question);
+    res.json({ reply, quota: await quota(ctx, me) });
   });
 
   router.post('/coach/build', perIp, json, auth, async (req, res) => {

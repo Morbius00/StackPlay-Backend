@@ -92,4 +92,6 @@ StackPlay is open source under the [GNU AGPL-3.0](LICENSE), with the additional 
 - If you share a modified version, or run one as a website or service, you must publish its source code under the same licence.
 - The StackPlay name, logo and the Stacky mascot are not included. Use your own.
 
+**Exception: Crisis mode is not open source.** It is © Raj Saha, all rights reserved. See [LICENSE-CRISIS.md](LICENSE-CRISIS.md).
+
 This summary is not the licence; [LICENSE](LICENSE) and [NOTICE](NOTICE) are.

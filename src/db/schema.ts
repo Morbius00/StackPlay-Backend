@@ -39,6 +39,19 @@ export const userAvatars = pgTable('user_avatars', {
   data: text('data').notNull(),
 });
 
+/** Incidents a person has solved, keeping their best play of each. */
+export const crisisSolves = pgTable(
+  'crisis_solves',
+  {
+    userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),
+    caseId: text('case_id').notNull(),
+    score: integer('score').notNull(),
+    seconds: integer('seconds').notNull(),
+    solvedAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.caseId] })],
+);
+
 export const sessions = pgTable('sessions', {
   id: id(),
   userId: uuid('user_id').notNull().references(() => users.id, { onDelete: 'cascade' }),

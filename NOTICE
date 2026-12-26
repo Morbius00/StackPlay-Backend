@@ -1,6 +1,10 @@
 StackPlay
 Copyright (C) 2026 Raj Saha (https://github.com/Morbius00)
 
+EXCEPTION: Crisis mode is not covered by the licence below. It is proprietary, all rights reserved.
+The files and the terms are listed in LICENSE-CRISIS.md. To build without it, remove those files and
+the code that loads them. Where this file says "this program", it means everything else.
+
 This program is free software: you can redistribute it and/or modify it under the terms of the
 GNU Affero General Public License, version 3 only, as published by the Free Software Foundation.
 It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the

@@ -40,6 +40,20 @@ describe('coach', () => {
     expect((await u.get('/coach/quota')).body.remaining).toBe(0);
   });
 
+  it('answers one question from the crisis room, within the same daily limit', async () => {
+    const body = { situation: 'Half the requests are failing.', question: 'Where do I look?' };
+    await t.guest.post('/coach/ask').send(body).expect(401);
+    const u = await t.user();
+    expect((await u.post('/coach/ask').send(body).expect(200)).body).toMatchObject({ reply: 'Try adding instances.', quota: { remaining: 2 } });
+    await u.post('/coach/ask').send({ ...body, question: '' }).expect(400);
+    broken = true;
+    expect((await u.post('/coach/ask').send(body).expect(200)).body).toMatchObject({ reply: null, quota: { remaining: 2 } });
+    broken = false;
+    await u.post('/coach/ask').send(body).expect(200);
+    await u.post('/coach/ask').send(body).expect(200);
+    await u.post('/coach/ask').send(body).expect(429);
+  });
+
   it('falls back to rules when the AI fails, without using quota or changing the design', async () => {
     const u = await t.user();
     const a = await make(u);

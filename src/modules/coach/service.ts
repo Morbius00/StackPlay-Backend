@@ -109,3 +109,17 @@ export async function followUp(
     return null;
   }
 }
+
+/** One question about a situation described in words, answered and forgotten. Null when the AI cannot answer. */
+export async function ask(ctx: Context, res: Response, userId: string, situation: string, question: string): Promise<string | null> {
+  const ai = ctx.ai;
+  if (!ai) return null;
+  const messages: ChatMessage[] = [{ role: 'user', content: `What is happening:\n${situation}` }, { role: 'user', content: question }];
+  try {
+    return await withQuota(ctx, res, userId, async () => (await ai.complete(CHAT_PROMPT, messages, { json: false })).slice(0, 4000));
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    ctx.log?.warn(`AI coach: the ${ctx.env.AI_PROVIDER} call failed. ${error instanceof Error ? error.message : error}`);
+    return null;
+  }
+}

@@ -3,6 +3,12 @@
 The website and the API share one version number. To release: raise it in both repositories
 (`npm version patch --no-git-tag-version`, or `minor` for new features), add a section here, and push.
 
+## 1.3.0 (2026-12-26)
+
+- Crisis mode API: `/crisis` records the incidents a person has solved with their best score and time (migration 0006, table `crisis_solves`).
+- `POST /coach/ask`: a question from the crisis room, answered by the coach without storing anything.
+- Crisis mode is proprietary and excluded from the open-source licence (see LICENSE-CRISIS.md).
+
 ## 1.2.1 (2026-12-26)
 
 - Open source under the GNU AGPL-3.0 with a credit notice (LICENSE and NOTICE). No API changes.
